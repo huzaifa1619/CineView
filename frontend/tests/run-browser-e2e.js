@@ -1,0 +1,95 @@
+/**
+ * Starts CineView backend + frontend dev servers, waits until both respond,
+ * runs frontend/tests/browser.test.js, and tears down both servers cleanly.
+ */
+
+import { spawn } from 'child_process';
+import http from 'http';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '../..');
+
+function checkHttp(url) {
+  return new Promise((resolve) => {
+    const req = http.get(url, (res) => {
+      res.resume();
+      resolve(res.statusCode < 500);
+    });
+    req.on('error', () => resolve(false));
+    req.setTimeout(1500, () => {
+      req.destroy();
+      resolve(false);
+    });
+  });
+}
+
+async function waitForUrl(url, timeoutMs = 20000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    if (await checkHttp(url)) return true;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return false;
+}
+
+async function main() {
+  const children = [];
+
+  try {
+    const backendUp = await checkHttp('http://127.0.0.1:5000/api/health');
+    if (!backendUp) {
+      const be = spawn('node', ['backend/src/server.js'], {
+        cwd: ROOT,
+        stdio: 'ignore',
+        detached: false,
+      });
+      children.push(be);
+      const ok = await waitForUrl('http://127.0.0.1:5000/api/health');
+      if (!ok) throw new Error('Backend did not start on port 5000');
+    }
+
+    const frontendUp = await checkHttp('http://localhost:5173');
+    if (!frontendUp) {
+      const fe = spawn('cmd.exe', ['/c', 'npm', '--prefix', 'frontend', 'run', 'dev'], {
+        cwd: ROOT,
+        stdio: 'ignore',
+        detached: false,
+      });
+      children.push(fe);
+      const ok = await waitForUrl('http://localhost:5173', 25000);
+      if (!ok) throw new Error('Frontend did not start on port 5173');
+    }
+
+    const testProc = spawn('node', ['frontend/tests/browser.test.js'], {
+      cwd: ROOT,
+      stdio: 'inherit',
+    });
+
+    const exitCode = await new Promise((resolve) => {
+      testProc.on('close', (code) => resolve(code ?? 1));
+    });
+
+    process.exitCode = exitCode;
+  } finally {
+    for (const child of children) {
+      if (child && !child.killed) {
+        try {
+          if (process.platform === 'win32') {
+            spawn('taskkill', ['/pid', String(child.pid), '/f', '/t'], { stdio: 'ignore' });
+          } else {
+            child.kill('SIGTERM');
+          }
+        } catch {
+          // ignore cleanup errors
+        }
+      }
+    }
+  }
+}
+
+main().catch((err) => {
+  console.error('E2E runner failed:', err.message);
+  process.exit(1);
+});
