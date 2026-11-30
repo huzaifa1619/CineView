@@ -95,3 +95,21 @@ A: Cross-Site Request Forgery tricks a victim's browser into making authenticate
 
 **Q: Why bcrypt and not SHA-256?**
 A: SHA-256 is fast — an attacker can compute billions of hashes per second. bcrypt is intentionally slow (configurable work factor) and includes a salt, making brute-force and rainbow-table attacks impractical.
+
+---
+
+## Module 2 — Cinematic Homepage & Movie Catalogue
+
+### Key Concepts
+- **Many-to-Many Relationship (`movies` ↔ `genres` via `movie_genres`):** A movie can belong to multiple genres, and a genre can contain many movies. Using a junction table (`movie_genres`) with a composite primary key `(movie_id, genre_id)` avoids data duplication.
+- **SQL Aggregation (`JSON_AGG`):** `movieService.js` aggregates each movie's genres into a JSON array inside a single parameterized PostgreSQL query (`COALESCE(JSON_AGG(...) FILTER (WHERE g.id IS NOT NULL), '[]'::json)`), avoiding N+1 queries.
+- **Idempotent Seeding (`ON CONFLICT`):** `seedMovies.js` uses `INSERT ... ON CONFLICT (LOWER(slug)) DO UPDATE`, so running it multiple times updates existing seed records without creating duplicates.
+- **Route Ordering in Express:** `GET /api/movies/featured` is registered before `GET /api/movies/:id` so Express does not treat `"featured"` as a numeric `:id`.
+
+### Module 2 API Endpoints
+| Method | Path | Auth | Description |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/movies` | None | List/search/filter movies (`q`, `genre`, `status`, `limit`, `offset`) |
+| `GET` | `/api/movies/featured` | None | Featured movies ordered by `featured_order` |
+| `GET` | `/api/movies/:id` | None | Single movie details with genres (`400` invalid ID, `404` not found) |
+| `GET` | `/api/genres` | None | Active genres ordered alphabetically |

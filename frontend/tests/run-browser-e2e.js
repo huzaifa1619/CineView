@@ -1,6 +1,7 @@
 /**
  * Starts CineView backend + frontend dev servers, waits until both respond,
- * runs frontend/tests/browser.test.js, and tears down both servers cleanly.
+ * runs Module 1 browser regression tests AND Module 2 browser tests,
+ * and tears down both servers cleanly.
  */
 
 import { spawn } from 'child_process';
@@ -25,7 +26,7 @@ function checkHttp(url) {
   });
 }
 
-async function waitForUrl(url, timeoutMs = 20000) {
+async function waitForUrl(url, timeoutMs = 25000) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
     if (await checkHttp(url)) return true;
@@ -34,17 +35,20 @@ async function waitForUrl(url, timeoutMs = 20000) {
   return false;
 }
 
+function runScript(scriptPath) {
+  return new Promise((resolve) => {
+    const proc = spawn('node', [scriptPath], { cwd: ROOT, stdio: 'inherit' });
+    proc.on('close', (code) => resolve(code ?? 1));
+  });
+}
+
 async function main() {
   const children = [];
 
   try {
     const backendUp = await checkHttp('http://127.0.0.1:5000/api/health');
     if (!backendUp) {
-      const be = spawn('node', ['backend/src/server.js'], {
-        cwd: ROOT,
-        stdio: 'ignore',
-        detached: false,
-      });
+      const be = spawn('node', ['backend/src/server.js'], { cwd: ROOT, stdio: 'ignore' });
       children.push(be);
       const ok = await waitForUrl('http://127.0.0.1:5000/api/health');
       if (!ok) throw new Error('Backend did not start on port 5000');
@@ -55,23 +59,16 @@ async function main() {
       const fe = spawn('cmd.exe', ['/c', 'npm', '--prefix', 'frontend', 'run', 'dev'], {
         cwd: ROOT,
         stdio: 'ignore',
-        detached: false,
       });
       children.push(fe);
       const ok = await waitForUrl('http://localhost:5173', 25000);
       if (!ok) throw new Error('Frontend did not start on port 5173');
     }
 
-    const testProc = spawn('node', ['frontend/tests/browser.test.js'], {
-      cwd: ROOT,
-      stdio: 'inherit',
-    });
+    const m1Code = await runScript('frontend/tests/module1.browser.test.js');
+    const m2Code = await runScript('frontend/tests/browser.test.js');
 
-    const exitCode = await new Promise((resolve) => {
-      testProc.on('close', (code) => resolve(code ?? 1));
-    });
-
-    process.exitCode = exitCode;
+    process.exitCode = m1Code === 0 && m2Code === 0 ? 0 : 1;
   } finally {
     for (const child of children) {
       if (child && !child.killed) {

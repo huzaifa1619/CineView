@@ -1,148 +1,282 @@
+import { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { ArrowRight, Film, RotateCcw } from 'lucide-react';
+import Navbar from '../components/Navbar';
+import HeroCarousel from '../components/HeroCarousel';
+import MovieCard from '../components/MovieCard';
+import FindMoviesPanel from '../components/FindMoviesPanel';
+import TrailerModal from '../components/TrailerModal';
+import Footer from '../components/Footer';
 import { useAuth } from '../hooks/useAuth';
-import BrandLogo from '../components/BrandLogo';
-import { Ticket, ChevronRight, Film, Star, LogOut } from 'lucide-react';
-import cinemaBg from '../assets/cinema-bg.jpg';
+import {
+  fetchFeaturedMovies,
+  fetchGenres,
+  fetchMovies,
+} from '../services/movieService';
 
 export default function HomePage() {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const navigate = useNavigate();
 
+  const [featured, setFeatured] = useState([]);
+  const [nowShowing, setNowShowing] = useState([]);
+  const [comingSoon, setComingSoon] = useState([]);
+  const [genres, setGenres] = useState([]);
+  const [loadingHome, setLoadingHome] = useState(true);
+  const [homeError, setHomeError] = useState('');
+
+  // Find Movies live filter state
+  const [query, setQuery] = useState('');
+  const [selectedGenre, setSelectedGenre] = useState('all');
+  const [selectedStatus, setSelectedStatus] = useState('all');
+  const [filteredMovies, setFilteredMovies] = useState([]);
+  const [loadingFilter, setLoadingFilter] = useState(false);
+
+  const [trailerMovie, setTrailerMovie] = useState(null);
+
+  const loadHomepageData = useCallback(async () => {
+    setLoadingHome(true);
+    setHomeError('');
+    try {
+      const [featRes, nowRes, soonRes, genreRes] = await Promise.all([
+        fetchFeaturedMovies(),
+        fetchMovies({ status: 'now_showing', limit: 6 }),
+        fetchMovies({ status: 'coming_soon', limit: 4 }),
+        fetchGenres(),
+      ]);
+      setFeatured(featRes.movies || []);
+      setNowShowing(nowRes.movies || []);
+      setComingSoon(soonRes.movies || []);
+      setGenres(genreRes.genres || []);
+    } catch (err) {
+      setHomeError(err.message || 'Unable to load movie catalogue.');
+    } finally {
+      setLoadingHome(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadHomepageData();
+  }, [loadHomepageData]);
+
+  const hasActiveFilters =
+    Boolean(query.trim()) || selectedGenre !== 'all' || selectedStatus !== 'all';
+
+  useEffect(() => {
+    if (!hasActiveFilters) {
+      setFilteredMovies([]);
+      return undefined;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setLoadingFilter(true);
+      try {
+        const res = await fetchMovies({
+          q: query,
+          genre: selectedGenre,
+          status: selectedStatus,
+          limit: 18,
+        });
+        if (!cancelled) {
+          setFilteredMovies(res.movies || []);
+        }
+      } catch {
+        if (!cancelled) setFilteredMovies([]);
+      } finally {
+        if (!cancelled) setLoadingFilter(false);
+      }
+    }, 180);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [query, selectedGenre, selectedStatus, hasActiveFilters]);
+
+  function handleBook(movie) {
+    const target = `/booking?movieId=${movie.id}`;
+    if (user) {
+      navigate(target);
+    } else {
+      navigate(`/login?redirect=${encodeURIComponent(target)}`);
+    }
+  }
+
+  function handleClearFilters() {
+    setQuery('');
+    setSelectedGenre('all');
+    setSelectedStatus('all');
+  }
+
   return (
-    <div className="relative min-h-screen flex flex-col overflow-hidden">
-      {/* Full-screen cinematic background */}
-      <div
-        className="absolute inset-0 bg-cover bg-center"
-        style={{ backgroundImage: `url(${cinemaBg})`, filter: 'brightness(0.38)' }}
-        aria-hidden="true"
-      />
-      {/* Gradient vignette: darker bottom so the hero text reads clearly */}
-      <div
-        className="absolute inset-0"
-        style={{ background: 'linear-gradient(to bottom, rgba(8,8,8,0.3) 0%, rgba(8,8,8,0.0) 40%, rgba(8,8,8,0.75) 100%)' }}
-        aria-hidden="true"
-      />
-      {/* Subtle red ambient glow at bottom */}
-      <div
-        className="absolute bottom-0 left-1/2 -translate-x-1/2 w-3/4 h-48 rounded-full"
-        style={{ background: 'radial-gradient(ellipse, rgba(229,9,20,0.18) 0%, transparent 70%)', filter: 'blur(40px)' }}
-        aria-hidden="true"
-      />
+    <div className="min-h-screen flex flex-col bg-[#080808]">
+      <Navbar />
 
-      {/* ───────── Navbar ───────── */}
-      <nav
-        className="relative z-30 flex items-center justify-between px-6 md:px-12 h-16"
-        style={{ background: 'rgba(8,8,8,0.6)', backdropFilter: 'blur(12px)', borderBottom: '1px solid rgba(255,255,255,0.07)' }}
-      >
-        <BrandLogo size="sm" />
+      <main className="flex-1">
+        <HeroCarousel
+          movies={featured}
+          loading={loadingHome}
+          onBook={handleBook}
+          onWatchTrailer={setTrailerMovie}
+        />
 
-        <div className="hidden md:flex items-center gap-8">
-          {[['/', 'Home'], ['/booking', 'Book Now']].map(([p, l]) => (
-            <Link key={p} to={p} className="text-sm font-medium transition-colors" style={{ color: '#A3A3A3' }}
-              onMouseEnter={(e) => (e.target.style.color = '#fff')}
-              onMouseLeave={(e) => (e.target.style.color = '#A3A3A3')}
-            >{l}</Link>
-          ))}
-        </div>
-
-        <div className="flex items-center gap-3">
-          {user ? (
-            <>
-              <span className="hidden sm:inline text-sm font-medium" style={{ color: '#A3A3A3' }}>
-                Welcome, <span className="text-white font-semibold">{user.fullName}</span>
-              </span>
+        <div className="max-w-7xl mx-auto px-6 md:px-10 py-8 space-y-12">
+          {homeError && (
+            <div className="cv-glass-card rounded-2xl p-6 text-center space-y-3">
+              <p className="text-sm text-[#FF2632]">{homeError}</p>
               <button
-                onClick={logout}
-                className="flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm font-medium border transition-colors"
-                style={{ borderColor: 'rgba(229,9,20,0.6)', color: '#E50914' }}
-                onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(229,9,20,0.12)'; }}
-                onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+                type="button"
+                onClick={loadHomepageData}
+                className="cv-btn-primary px-5 py-2 rounded-full text-xs font-semibold"
               >
-                <LogOut size={14} /> Logout
+                Retry
               </button>
-            </>
-          ) : (
-            <>
-              <Link to="/login" className="text-sm font-medium transition-colors" style={{ color: '#A3A3A3' }}
-                onMouseEnter={(e) => (e.target.style.color = '#fff')}
-                onMouseLeave={(e) => (e.target.style.color = '#A3A3A3')}
-              >Login</Link>
+            </div>
+          )}
+
+          {/* Now Showing */}
+          <section aria-labelledby="now-showing-heading">
+            <div className="flex items-center justify-between mb-5">
+              <h2
+                id="now-showing-heading"
+                className="text-xl sm:text-2xl font-bold text-white flex items-center gap-2.5"
+              >
+                <span className="w-1 h-6 rounded-full bg-[#E50914]" aria-hidden="true" />
+                Now Showing
+              </h2>
               <Link
-                to="/signup"
-                className="px-4 py-1.5 rounded-full text-sm font-semibold text-white transition-all"
-                style={{ background: 'rgba(229,9,20,0.85)', boxShadow: '0 0 20px rgba(229,9,20,0.4)' }}
-                onMouseEnter={(e) => { e.currentTarget.style.background = '#E50914'; }}
-                onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(229,9,20,0.85)'; }}
-              >Sign Up</Link>
-            </>
+                to="/movies?status=now_showing"
+                className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-neutral-300 hover:text-white transition-colors"
+              >
+                View All <ArrowRight size={14} />
+              </Link>
+            </div>
+
+            {loadingHome ? (
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+                {Array.from({ length: 6 }).map((_, idx) => (
+                  <div key={idx} className="aspect-[2/3] rounded-xl bg-white/5 animate-pulse" />
+                ))}
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+                {nowShowing.map((movie) => (
+                  <MovieCard
+                    key={movie.id}
+                    movie={movie}
+                    onBook={handleBook}
+                    onWatchTrailer={setTrailerMovie}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Coming Soon + Find Movies */}
+          <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-8 flex flex-col">
+              <div className="flex items-center justify-between mb-5">
+                <h2 className="text-xl sm:text-2xl font-bold text-white flex items-center gap-2.5">
+                  <span className="w-1 h-6 rounded-full bg-[#E50914]" aria-hidden="true" />
+                  Coming Soon
+                </h2>
+                <Link
+                  to="/movies?status=coming_soon"
+                  className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-neutral-300 hover:text-white transition-colors"
+                >
+                  View All <ArrowRight size={14} />
+                </Link>
+              </div>
+
+              {loadingHome ? (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                  {Array.from({ length: 4 }).map((_, idx) => (
+                    <div key={idx} className="aspect-[2/3] rounded-xl bg-white/5 animate-pulse" />
+                  ))}
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                  {comingSoon.map((movie) => (
+                    <MovieCard
+                      key={movie.id}
+                      movie={movie}
+                      onBook={handleBook}
+                      onWatchTrailer={setTrailerMovie}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="lg:col-span-4">
+              <FindMoviesPanel
+                query={query}
+                onQueryChange={setQuery}
+                genres={genres}
+                selectedGenre={selectedGenre}
+                onGenreChange={setSelectedGenre}
+                selectedStatus={selectedStatus}
+                onStatusChange={setSelectedStatus}
+                onClear={handleClearFilters}
+                hasActiveFilters={hasActiveFilters}
+              />
+            </div>
+          </section>
+
+          {/* Live Filtered Results (when Find Movies filters are active) */}
+          {hasActiveFilters && (
+            <section aria-labelledby="filtered-results-heading" className="pt-2">
+              <div className="flex items-center justify-between mb-5">
+                <h2
+                  id="filtered-results-heading"
+                  className="text-xl font-bold text-white flex items-center gap-2.5"
+                >
+                  <span className="w-1 h-6 rounded-full bg-[#E50914]" aria-hidden="true" />
+                  Matching Movies ({filteredMovies.length})
+                </h2>
+                <button
+                  type="button"
+                  onClick={handleClearFilters}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#FF2632] hover:underline"
+                >
+                  <RotateCcw size={12} /> Clear Filters
+                </button>
+              </div>
+
+              {loadingFilter ? (
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+                  {Array.from({ length: 6 }).map((_, idx) => (
+                    <div key={idx} className="aspect-[2/3] rounded-xl bg-white/5 animate-pulse" />
+                  ))}
+                </div>
+              ) : filteredMovies.length === 0 ? (
+                <div className="cv-glass-card rounded-2xl p-8 text-center flex flex-col items-center gap-2.5">
+                  <Film size={24} className="text-[#E50914]" />
+                  <p className="text-sm font-semibold text-white">No movies found</p>
+                  <p className="text-xs text-neutral-400">
+                    Try another title, genre, or availability filter.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+                  {filteredMovies.map((movie) => (
+                    <MovieCard
+                      key={movie.id}
+                      movie={movie}
+                      onBook={handleBook}
+                      onWatchTrailer={setTrailerMovie}
+                    />
+                  ))}
+                </div>
+              )}
+            </section>
           )}
-        </div>
-      </nav>
-
-      {/* ───────── Hero ───────── */}
-      <main className="relative z-20 flex flex-1 flex-col items-center justify-center text-center px-6 py-24">
-        {/* Badge */}
-        <div
-          className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold mb-6"
-          style={{ background: 'rgba(229,9,20,0.15)', border: '1px solid rgba(229,9,20,0.4)', color: '#E50914' }}
-        >
-          <Star size={11} fill="#E50914" />
-          Premium Cinematic Experience
-          <Star size={11} fill="#E50914" />
-        </div>
-
-        <h1 className="text-5xl md:text-7xl font-black tracking-tight leading-none mb-5 max-w-3xl">
-          <span className="text-white">Your Cinema,</span>
-          <br />
-          <span style={{
-            background: 'linear-gradient(90deg, #E50914, #FF2632)',
-            WebkitBackgroundClip: 'text',
-            WebkitTextFillColor: 'transparent',
-          }}>Redefined.</span>
-        </h1>
-
-        <p className="text-base md:text-lg max-w-xl mb-10 leading-relaxed" style={{ color: '#A3A3A3' }}>
-          Book tickets for the latest blockbusters in seconds. Premium seats, real-time availability,
-          and a seamless experience from selection to show.
-        </p>
-
-        <div className="flex flex-col sm:flex-row items-center gap-4">
-          <button
-            onClick={() => navigate(user ? '/booking' : '/login?redirect=%2Fbooking')}
-            className="cv-btn-primary flex items-center gap-2.5 px-8 py-3.5 rounded-full font-bold text-sm"
-            style={{ fontSize: '0.95rem' }}
-          >
-            <Ticket size={18} />
-            Book Now
-            <ChevronRight size={16} />
-          </button>
-          {!user && (
-            <Link
-              to="/login"
-              className="flex items-center gap-2 px-8 py-3.5 rounded-full font-semibold text-sm border transition-all duration-200"
-              style={{ borderColor: 'rgba(255,255,255,0.25)', color: '#fff', background: 'rgba(255,255,255,0.06)' }}
-              onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(255,255,255,0.12)'; }}
-              onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(255,255,255,0.06)'; }}
-            >
-              Sign In
-            </Link>
-          )}
-        </div>
-
-        {/* Feature chips */}
-        <div className="flex flex-wrap justify-center gap-3 mt-16">
-          {['Instant Booking', 'Real-Time Availability', 'Digital Tickets', 'All Major Cinemas'].map((f) => (
-            <span
-              key={f}
-              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-medium"
-              style={{ background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.12)', color: '#A3A3A3' }}
-            >
-              <Film size={10} style={{ color: '#E50914' }} />
-              {f}
-            </span>
-          ))}
         </div>
       </main>
+
+      <Footer />
+      <TrailerModal movie={trailerMovie} onClose={() => setTrailerMovie(null)} />
     </div>
   );
 }

@@ -1,7 +1,7 @@
 /**
- * CineView Module 1 — Browser Integration Test Script
- * Uses Puppeteer (bundled Chromium) to test auth flows, redirects, session persistence,
- * mobile layout, and capture screenshots in docs/screenshots/.
+ * CineView Module 2 — Browser Integration Test Script
+ * Tests Homepage, Carousel, Now Showing, Coming Soon, Find Movies, /movies catalogue,
+ * Trailer Modal, Auth + movieId booking preservation, and Mobile responsiveness.
  */
 
 import puppeteer from 'puppeteer';
@@ -36,54 +36,95 @@ async function runTests() {
     page.on('console', (msg) => {
       if (msg.type() === 'error') {
         const text = msg.text();
-        // Browser logs a resource error when /api/auth/me returns 401 for unauthenticated guests
         if (!text.includes('401 (Unauthorized)')) {
           consoleErrors.push(text);
         }
       }
     });
 
-    // 1. Homepage loads without authentication
-    await page.goto(BASE, { waitUntil: 'networkidle0', timeout: 15000 });
-    await sleep(400);
-    await page.screenshot({ path: path.join(SCREENSHOTS_DIR, '01_homepage.png'), fullPage: false });
-    const homeTitle = await page.title();
-    const hasBookNow = await page.evaluate(() =>
-      [...document.querySelectorAll('button, a')].some((e) => e.textContent.includes('Book Now'))
-    );
-    results.push({ test: 'Homepage loads without auth', pass: homeTitle.includes('CineView') && hasBookNow });
-
-    // 2. Login page renders
-    await page.goto(`${BASE}/login`, { waitUntil: 'networkidle0' });
-    await sleep(400);
-    await page.screenshot({ path: path.join(SCREENSHOTS_DIR, '02_login.png'), fullPage: false });
-    const hasEmailInput = await page.$('input[type="email"]').then((el) => !!el);
-    const hasPasswordInput = await page.$('input[type="password"]').then((el) => !!el);
-    results.push({ test: 'Login page renders email & password fields', pass: hasEmailInput && hasPasswordInput });
-
-    // 3. Signup page renders
-    await page.goto(`${BASE}/signup`, { waitUntil: 'networkidle0' });
-    await sleep(400);
-    await page.screenshot({ path: path.join(SCREENSHOTS_DIR, '03_signup.png'), fullPage: false });
-    const pwFields = await page.$$('input[type="password"]');
-    results.push({ test: 'Signup page renders all fields', pass: pwFields.length === 2 });
-
-    // 4. Guest clicking Book Now redirects to /login?redirect=%2Fbooking
-    await page.goto(BASE, { waitUntil: 'networkidle0' });
-    const bookNowBtn = await page.evaluateHandle(() =>
-      [...document.querySelectorAll('button')].find((e) => e.textContent.includes('Book Now'))
-    );
-    await bookNowBtn.asElement().click();
-    await sleep(600);
+    // 1. Homepage loads with Featured Carousel, Now Showing, Coming Soon, Find Movies
+    await page.goto(BASE, { waitUntil: 'networkidle0', timeout: 20000 });
+    await sleep(500);
+    await page.screenshot({ path: path.join(SCREENSHOTS_DIR, '01_homepage_m2.png'), fullPage: true });
+    const homeChecks = await page.evaluate(() => {
+      const text = document.body.textContent || '';
+      const imgs = [...document.querySelectorAll('img')];
+      const allLoaded = imgs.length > 0 && imgs.every((i) => i.complete && i.naturalWidth > 0);
+      return {
+        hasNowShowing: text.includes('Now Showing'),
+        hasComingSoon: text.includes('Coming Soon'),
+        hasFindMovies: text.includes('Find Movies'),
+        allLoaded,
+      };
+    });
     results.push({
-      test: 'Book Now redirects guest to /login?redirect=%2Fbooking',
-      pass: page.url().includes('/login?redirect=%2Fbooking'),
+      test: 'Homepage renders sections and all local images load',
+      pass: homeChecks.hasNowShowing && homeChecks.hasComingSoon && homeChecks.hasFindMovies && homeChecks.allLoaded,
+      detail: homeChecks,
     });
 
-    // 5. Registration succeeds and redirects to /booking
-    const testEmail = `browser_test_${Date.now()}@example.com`;
-    await page.goto(`${BASE}/signup?redirect=%2Fbooking`, { waitUntil: 'networkidle0' });
-    await page.type('input[type="text"]', 'Browser Tester');
+    // 2. Carousel next button advances featured movie
+    const firstHeroTitle = await page.$eval('section[aria-label="Featured Movies Carousel"] h1', (el) => el.textContent);
+    await page.click('button[aria-label="Next featured movie"]');
+    await sleep(400);
+    const secondHeroTitle = await page.$eval('section[aria-label="Featured Movies Carousel"] h1', (el) => el.textContent);
+    results.push({
+      test: 'Featured carousel next control switches movie',
+      pass: Boolean(firstHeroTitle && secondHeroTitle && firstHeroTitle !== secondHeroTitle),
+    });
+
+    // 3. Watch Trailer opens modal and Escape/Close dismisses it
+    const trailerBtn = await page.evaluateHandle(() =>
+      [...document.querySelectorAll('button')].find((e) => e.textContent.includes('Watch Trailer'))
+    );
+    await trailerBtn.asElement().click();
+    await sleep(400);
+    const modalOpen = await page.$('[role="dialog"]').then((el) => !!el);
+    await page.click('button[aria-label="Close trailer modal"]');
+    await sleep(300);
+    const modalClosed = await page.$('[role="dialog"]').then((el) => !el);
+    results.push({ test: 'Watch Trailer opens and closes modal', pass: modalOpen && modalClosed });
+
+    // 4. Find Movies search & genre filter + Clear filters
+    await page.type('input[aria-label="Search movies by title"]', 'Dune');
+    await sleep(600);
+    await page.screenshot({ path: path.join(SCREENSHOTS_DIR, '02_search_filter_m2.png'), fullPage: false });
+    const searchMatch = await page.evaluate(() =>
+      document.body.textContent.includes('Matching Movies (1)')
+    );
+    const clearBtn = await page.evaluateHandle(() =>
+      [...document.querySelectorAll('button')].find((e) => e.textContent.includes('Clear filters'))
+    );
+    await clearBtn.asElement().click();
+    await sleep(300);
+    results.push({ test: 'Find Movies search and clear filters work', pass: searchMatch });
+
+    // 5. /movies catalogue page + empty state
+    await page.goto(`${BASE}/movies`, { waitUntil: 'networkidle0' });
+    await sleep(400);
+    await page.screenshot({ path: path.join(SCREENSHOTS_DIR, '03_catalogue_m2.png'), fullPage: false });
+    await page.type('input[aria-label="Search movies by title"]', 'zzzznonexistent999');
+    await sleep(600);
+    const emptyStateOk = await page.evaluate(() =>
+      document.body.textContent.includes('No movies match your filters')
+    );
+    results.push({ test: '/movies catalogue and empty-result state work', pass: emptyStateOk });
+
+    // 6. Guest clicking Book Tickets preserves movieId through signup to /booking?movieId=...
+    await page.goto(BASE, { waitUntil: 'networkidle0' });
+    await sleep(400);
+    const bookTicketsBtn = await page.evaluateHandle(() =>
+      [...document.querySelectorAll('button')].find((e) => e.textContent.includes('Book Tickets'))
+    );
+    await bookTicketsBtn.asElement().click();
+    await sleep(500);
+    const redirectedWithMovieId = page.url().includes('/login?redirect=') && page.url().includes('movieId');
+
+    const testEmail = `browser_m2_${Date.now()}@example.com`;
+    const signupLink = await page.$('a[href^="/signup"]');
+    await signupLink.click();
+    await sleep(400);
+    await page.type('input[type="text"]', 'Module2 Tester');
     await page.type('input[type="email"]', testEmail);
     const signupPws = await page.$$('input[type="password"]');
     await signupPws[0].type('TestPass123!');
@@ -93,67 +134,43 @@ async function runTests() {
     );
     await createBtn.asElement().click();
     await sleep(1500);
-    await page.screenshot({ path: path.join(SCREENSHOTS_DIR, '05_after_signup.png'), fullPage: false });
-    results.push({ test: 'Signup redirects to /booking', pass: page.url().includes('/booking') });
+    const bookingHasSelectedMovie = await page.evaluate(
+      () => document.body.textContent.includes('Selected Movie') && document.body.textContent.includes('Ready to Book')
+    );
+    results.push({
+      test: 'Book Tickets preserves movieId through auth redirect',
+      pass: redirectedWithMovieId && page.url().includes('/booking?movieId=') && bookingHasSelectedMovie,
+    });
 
-    // 6. Browser refresh preserves authentication
+    // 7. User profile dropdown & Logout
     await page.goto(BASE, { waitUntil: 'networkidle0' });
-    await page.reload({ waitUntil: 'networkidle0' });
     await sleep(400);
-    const hasUserAfterRefresh = await page.evaluate(() => document.body.textContent.includes('Browser Tester'));
-    results.push({ test: 'Browser refresh preserves authentication', pass: hasUserAfterRefresh });
-
-    // 7. Logout clears session and shows guest navbar
+    const profileBtn = await page.evaluateHandle(() =>
+      [...document.querySelectorAll('button')].find((e) => e.textContent.includes('Module2 Tester'))
+    );
+    await profileBtn.asElement().click();
+    await sleep(200);
     const logoutBtn = await page.evaluateHandle(() =>
-      [...document.querySelectorAll('button')].find((e) => e.textContent.includes('Logout'))
+      [...document.querySelectorAll('button[role="menuitem"]')].find((e) => e.textContent.includes('Logout'))
     );
     await logoutBtn.asElement().click();
-    await sleep(800);
-    const isGuestNavbar = await page.evaluate(() =>
+    await sleep(700);
+    const isGuestAgain = await page.evaluate(() =>
       [...document.querySelectorAll('a')].some((e) => e.textContent.trim() === 'Sign Up')
     );
-    results.push({ test: 'Logout clears session and restores guest navbar', pass: isGuestNavbar });
+    results.push({ test: 'Profile dropdown and Logout work', pass: isGuestAgain });
 
-    // 8. Login restores intended destination /booking
-    await page.goto(`${BASE}/login?redirect=%2Fbooking`, { waitUntil: 'networkidle0' });
-    await page.type('input[type="email"]', testEmail);
-    await page.type('input[type="password"]', 'TestPass123!');
-    const loginBtn = await page.evaluateHandle(() =>
-      [...document.querySelectorAll('button')].find((e) => e.textContent.trim() === 'Login')
-    );
-    await loginBtn.asElement().click();
-    await sleep(1500);
-    await page.screenshot({ path: path.join(SCREENSHOTS_DIR, '07_booking_demo.png'), fullPage: false });
-    const bookingText = await page.evaluate(() => document.body.textContent.includes('Protected Route Demo'));
-    results.push({ test: 'Login restores intended destination /booking', pass: page.url().includes('/booking') && bookingText });
-
-    // 9. External redirect rejected (stays on localhost)
-    const logoutBtn2 = await page.evaluateHandle(() =>
-      [...document.querySelectorAll('button')].find((e) => e.textContent.includes('Logout'))
-    );
-    await logoutBtn2.asElement().click();
-    await sleep(800);
-    await page.goto(`${BASE}/login?redirect=https://evil.example.com`, { waitUntil: 'networkidle0' });
-    await page.type('input[type="email"]', testEmail);
-    await page.type('input[type="password"]', 'TestPass123!');
-    const loginBtn2 = await page.evaluateHandle(() =>
-      [...document.querySelectorAll('button')].find((e) => e.textContent.trim() === 'Login')
-    );
-    await loginBtn2.asElement().click();
-    await sleep(1200);
-    results.push({ test: 'External redirect rejected (stays on localhost)', pass: page.url().startsWith(BASE) });
-
-    // 10. Mobile 375px layout check
+    // 8. Mobile 375px layout check
     await page.setViewport({ width: 375, height: 812 });
     await page.goto(BASE, { waitUntil: 'networkidle0' });
     await sleep(400);
-    await page.screenshot({ path: path.join(SCREENSHOTS_DIR, '10_mobile.png'), fullPage: false });
+    await page.screenshot({ path: path.join(SCREENSHOTS_DIR, '04_mobile_m2.png'), fullPage: false });
     const noHorizontalOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth
     );
     results.push({ test: 'Mobile 375px layout has no horizontal overflow', pass: noHorizontalOverflow });
 
-    // 11. No unexpected console/page errors
+    // 9. No unexpected console/page errors
     results.push({
       test: 'No unexpected browser console or page errors',
       pass: consoleErrors.length === 0 && pageErrors.length === 0,
@@ -163,7 +180,7 @@ async function runTests() {
     await browser.close();
   }
 
-  console.log('\n=== CineView Module 1 — Browser Test Results ===\n');
+  console.log('\n=== CineView Module 2 — Browser Test Results ===\n');
   let passed = 0;
   let failed = 0;
   for (const r of results) {
@@ -173,7 +190,6 @@ async function runTests() {
     else failed++;
   }
   console.log(`\nTotal: ${passed} passed, ${failed} failed`);
-  console.log(`Screenshots: ${SCREENSHOTS_DIR}`);
 
   if (failed > 0) process.exit(1);
 }

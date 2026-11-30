@@ -22,7 +22,40 @@ Tracks applied SQL migration filenames (`filename VARCHAR(255) UNIQUE`, `applied
 
 ---
 
-## Planned Schema (Modules 2–8)
+## Module 2 Implemented Schema
+
+### `genres`
+| Column | Type | Constraints | Notes |
+| :--- | :--- | :--- | :--- |
+| `id` | `SERIAL` | `PRIMARY KEY` | Genre ID |
+| `name` | `VARCHAR(60)` | `NOT NULL` | Display name (unique case-insensitively) |
+| `slug` | `VARCHAR(80)` | `NOT NULL` | URL-safe slug (unique case-insensitively) |
+| `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` | Creation timestamp |
+
+### `movies`
+| Column | Type | Constraints | Notes |
+| :--- | :--- | :--- | :--- |
+| `id` | `SERIAL` | `PRIMARY KEY` | Movie ID |
+| `title` | `VARCHAR(200)` | `NOT NULL` | Movie title |
+| `slug` | `VARCHAR(220)` | `NOT NULL` | Unique slug (`idx_movies_slug_lower`) |
+| `description` | `TEXT` | `NOT NULL` | Synopsis |
+| `duration_minutes` | `INTEGER` | `NOT NULL CHECK (> 0)` | Runtime in minutes |
+| `release_date` | `DATE` | `NOT NULL` | Release date |
+| `age_rating` | `VARCHAR(20)` | `NOT NULL` | e.g., `PG`, `PG-13`, `R` |
+| `poster_path` | `VARCHAR(500)` | `NOT NULL` | Local poster asset path |
+| `backdrop_path` | `VARCHAR(500)` | `NOT NULL` | Local backdrop asset path |
+| `trailer_url` | `VARCHAR(500)` | `NULL` | Optional embed URL |
+| `status` | `VARCHAR(20)` | `NOT NULL DEFAULT 'now_showing'` | `now_showing`, `coming_soon`, `inactive` |
+| `is_featured` | `BOOLEAN` | `NOT NULL DEFAULT FALSE` | Hero carousel flag |
+| `featured_order` | `INTEGER` | `CHECK (> 0)` | Display order in carousel |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` | Audit timestamps |
+
+### `movie_genres`
+Composite `PRIMARY KEY (movie_id, genre_id)` with `ON DELETE CASCADE` foreign keys to `movies(id)` and `genres(id)`.
+
+---
+
+## Planned Schema (Modules 3–8)
 
 - **`movies`**: `id`, `title`, `slug` (UNIQUE), `description`, `duration_minutes`, `release_date`, `rating`, `language`, `poster_url`, `backdrop_url`, `trailer_url`, `is_active`, `created_at`, `updated_at`
 - **`genres`**: `id`, `name` (UNIQUE), `slug` (UNIQUE)

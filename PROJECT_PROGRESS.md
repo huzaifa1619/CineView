@@ -1,6 +1,6 @@
 # Project Progress — CineView
 
-## Current Status: Module 1 Complete & Approved
+## Current Status: Module 2 Complete (Pending Approval)
 
 **Last Updated:** 2026-12-01
 
@@ -9,47 +9,31 @@
 ## Completed Modules
 
 ### Module 1 — Project Foundation and Authentication
+- Node.js 22, Express.js, PostgreSQL 19 (`cineview` & `cineview_test`), React 18 + Vite 6 + Tailwind CSS 4.
+- JWT + `HttpOnly` `SameSite=Lax` cookie auth, `bcrypt` hashing (with 72-byte limit), CSRF protection, login rate limiting, RBAC, and safe redirect handling.
+- Login, Signup, and Protected Booking Demo pages.
 
-**Environment:**
-- Node.js 22.23.5, npm 11.2.0, Git 2.52, PostgreSQL 19.0
-- Databases: `cineview` and `cineview_test` with `cineview_app` user
-- Local `.env` and `.env.test` configured; never committed
-
-**Backend:**
-- Express + helmet + CORS + cookie-parser configured
-- Full auth flow: register, login, logout, /me
-- Validation, bcrypt hashing, JWT cookie auth
-- CSRF protection, login rate limiting
-- Role-based middleware (user / admin)
-- Versioned migrations with `schema_migrations` table
-- Admin creation CLI script
-- `/api/health` endpoint
-
-**Frontend:**
-- Vite + React 18 + Tailwind CSS 4
-- `/api` proxy configured in Vite for development
-- `AuthContext` with session persistence on refresh
-- `useAuth` hook
-- `ProtectedRoute` component with redirect preservation
-- `getSafeRedirectPath` open-redirect prevention
-- `BrandLogo`, `Navbar`, `InputField` reusable components
-- `HomePage` — cinematic hero with Book Now button
-- `LoginPage` — matches reference screenshot design
-- `SignupPage` — matches reference screenshot design
-- `BookingDemoPage` — Module 1 protected route demonstration
-- `start.bat` — single-command Windows startup
+### Module 2 — Cinematic Homepage & Movie Catalogue
+- **Database:** Added `002_create_movies_and_genres.sql` (`movies`, `genres`, `movie_genres`) and idempotent seed script `backend/src/scripts/seedMovies.js` (8 genres, 14 movies including 4 featured).
+- **Backend APIs:** Added public endpoints `GET /api/movies`, `GET /api/movies/featured`, `GET /api/movies/:id`, and `GET /api/genres` with parameterized SQL queries, search (`q`), `genre`, and `status` filtering, and input validation.
+- **Frontend:**
+  - `Navbar` with `Home` and `Movies` links, inline search bar, guest `Login`/`Sign Up`, and authenticated user profile dropdown + `Logout`.
+  - `HeroCarousel` with 7-second auto-advance, pause on hover/focus, prev/next controls, indicators, `Book Tickets`, and `Watch Trailer`.
+  - `Now Showing` and `Coming Soon` sections with distinct card treatments, authentic local posters/backdrops, 2-line wrapping titles, and `fallback-poster.svg`.
+  - `Find Movies` glassmorphism filter panel (title search, genre pills, availability filter, `Clear filters`), plus dedicated `/movies` catalogue page.
+  - `TrailerModal` with YouTube embed + graceful unavailable-trailer state.
+  - `BookingDemoPage` preserves and displays selected `?movieId=` after authentication.
 
 ---
 
 ## Known Limitations
 
-- JWT tokens cannot be revoked before expiry (1-day expiry mitigates this); revocation list planned in Module 6.
-- Forgot Password functionality is out of scope until separately approved.
+- Stateless JWT tokens cannot be revoked before expiry (1-day expiry mitigates this); revocation list planned in Module 6.
+- Trailer playback relies on YouTube embeds for `now_showing` movies (offline environments show the external link or unavailable fallback).
+- Movie catalogue uses demonstration data; showtimes, seats, and payments will be implemented in Modules 3–5.
 
 ---
 
-## Upcoming: Module 2
+## Upcoming: Module 3
 
-- Full cinematic homepage with movie catalogue
-- Movie data model and API endpoints
-- Movie browse, search, and filter UI
+- Movie Details page and Showtimes schedule (`cinemas`, `cinema_halls`, `showtimes`).

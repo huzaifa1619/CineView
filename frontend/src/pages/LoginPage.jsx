@@ -84,7 +84,7 @@ export default function LoginPage() {
           ))}
         </div>
         <Link
-          to="/signup"
+          to={redirectTo !== '/' ? `/signup?redirect=${encodeURIComponent(redirectTo)}` : '/signup'}
           className="px-5 py-1.5 rounded-full text-sm font-semibold text-white border transition-all"
           style={{ borderColor: '#E50914' }}
           onMouseEnter={(e) => { e.currentTarget.style.background='rgba(229,9,20,0.25)'; }}

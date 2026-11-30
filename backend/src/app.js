@@ -9,6 +9,8 @@ const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
 const authRoutes = require('./routes/authRoutes');
 const healthRoutes = require('./routes/healthRoutes');
 const adminRoutes = require('./routes/adminRoutes');
+const movieRoutes = require('./routes/movieRoutes');
+const genreRoutes = require('./routes/genreRoutes');
 
 const app = express();
 
@@ -26,6 +28,8 @@ app.use('/api', csrfProtection);
 app.use('/api/health', healthRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/movies', movieRoutes);
+app.use('/api/genres', genreRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
