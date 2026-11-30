@@ -67,8 +67,9 @@ async function main() {
 
     const m1Code = await runScript('frontend/tests/module1.browser.test.js');
     const m2Code = await runScript('frontend/tests/browser.test.js');
+    const m3Code = await runScript('frontend/tests/module3.browser.test.js');
 
-    process.exitCode = m1Code === 0 && m2Code === 0 ? 0 : 1;
+    process.exitCode = m1Code === 0 && m2Code === 0 && m3Code === 0 ? 0 : 1;
   } finally {
     for (const child of children) {
       if (child && !child.killed) {

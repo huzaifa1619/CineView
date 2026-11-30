@@ -95,12 +95,7 @@ export default function HomePage() {
   }, [query, selectedGenre, selectedStatus, hasActiveFilters]);
 
   function handleBook(movie) {
-    const target = `/booking?movieId=${movie.id}`;
-    if (user) {
-      navigate(target);
-    } else {
-      navigate(`/login?redirect=${encodeURIComponent(target)}`);
-    }
+    navigate(`/movies/${movie.id}`);
   }
 
   function handleClearFilters() {

@@ -1,6 +1,7 @@
 import { Routes, Route } from 'react-router-dom';
 import HomePage from '../pages/HomePage';
 import MoviesPage from '../pages/MoviesPage';
+import MovieDetailsPage from '../pages/MovieDetailsPage';
 import LoginPage from '../pages/LoginPage';
 import SignupPage from '../pages/SignupPage';
 import BookingDemoPage from '../pages/BookingDemoPage';
@@ -12,6 +13,7 @@ export default function AppRoutes() {
       {/* Public routes */}
       <Route path="/" element={<HomePage />} />
       <Route path="/movies" element={<MoviesPage />} />
+      <Route path="/movies/:id" element={<MovieDetailsPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/signup" element={<SignupPage />} />
 

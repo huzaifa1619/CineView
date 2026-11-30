@@ -11,6 +11,9 @@ const healthRoutes = require('./routes/healthRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const movieRoutes = require('./routes/movieRoutes');
 const genreRoutes = require('./routes/genreRoutes');
+const locationRoutes = require('./routes/locationRoutes');
+const cinemaRoutes = require('./routes/cinemaRoutes');
+const showtimeRoutes = require('./routes/showtimeRoutes');
 
 const app = express();
 
@@ -30,6 +33,9 @@ app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/movies', movieRoutes);
 app.use('/api/genres', genreRoutes);
+app.use('/api/locations', locationRoutes);
+app.use('/api/cinemas', cinemaRoutes);
+app.use('/api/showtimes', showtimeRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

@@ -55,6 +55,53 @@ Composite `PRIMARY KEY (movie_id, genre_id)` with `ON DELETE CASCADE` foreign ke
 
 ---
 
+## Module 3 Implemented Schema
+
+### `movies` Extensions (`003_extend_movies_metadata.sql`)
+- `director VARCHAR(200) NOT NULL DEFAULT 'TBA'`
+- `cast_members TEXT NOT NULL DEFAULT 'TBA'`
+- `language VARCHAR(60) NOT NULL DEFAULT 'English'`
+
+### `cinemas` (`004_create_cinemas_halls_showtimes.sql`)
+| Column | Type | Constraints | Notes |
+| :--- | :--- | :--- | :--- |
+| `id` | `SERIAL` | `PRIMARY KEY` | Cinema ID |
+| `name` | `VARCHAR(150)` | `NOT NULL` | Cinema name |
+| `city` | `VARCHAR(80)` | `NOT NULL` | Location city (`Islamabad`, `Rawalpindi`) |
+| `address` | `VARCHAR(255)` | `NOT NULL` | Street address |
+| `is_active` | `BOOLEAN` | `NOT NULL DEFAULT TRUE` | Soft-enable flag |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` | Audit timestamps |
+
+Indexes: `idx_cinemas_name_city_lower` (unique on `(LOWER(name), LOWER(city))`), `idx_cinemas_city_active`.
+
+### `cinema_halls` (`004_create_cinemas_halls_showtimes.sql`)
+| Column | Type | Constraints | Notes |
+| :--- | :--- | :--- | :--- |
+| `id` | `SERIAL` | `PRIMARY KEY` | Hall ID |
+| `cinema_id` | `INTEGER` | `NOT NULL REFERENCES cinemas(id) ON DELETE CASCADE` | Parent cinema |
+| `name` | `VARCHAR(100)` | `NOT NULL` | Hall name (unique per cinema) |
+| `total_rows` | `INTEGER` | `NOT NULL CHECK (1..50)` | Seat grid rows (for Modules 4 & 9–10) |
+| `total_cols` | `INTEGER` | `NOT NULL CHECK (1..50)` | Seat grid columns (for Modules 4 & 9–10) |
+| `hall_type` | `VARCHAR(40)` | `NOT NULL DEFAULT 'Standard'` | `Standard`, `IMAX`, `Dolby Atmos`, `VIP` |
+| `is_active` | `BOOLEAN` | `NOT NULL DEFAULT TRUE` | Soft-enable flag |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` | Audit timestamps |
+
+### `showtimes` (`004_create_cinemas_halls_showtimes.sql`)
+| Column | Type | Constraints | Notes |
+| :--- | :--- | :--- | :--- |
+| `id` | `SERIAL` | `PRIMARY KEY` | Showtime ID |
+| `movie_id` | `INTEGER` | `NOT NULL REFERENCES movies(id) ON DELETE CASCADE` | Scheduled movie |
+| `hall_id` | `INTEGER` | `NOT NULL REFERENCES cinema_halls(id) ON DELETE CASCADE` | Assigned hall |
+| `start_time` | `TIMESTAMPTZ` | `NOT NULL` | Timezone-aware start |
+| `end_time` | `TIMESTAMPTZ` | `NOT NULL CHECK (end_time > start_time)` | Timezone-aware end |
+| `base_price` | `NUMERIC(10,2)` | `NOT NULL CHECK (base_price > 0)` | Ticket price in PKR |
+| `is_active` | `BOOLEAN` | `NOT NULL DEFAULT TRUE` | Active flag |
+| `created_at` / `updated_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT NOW()` | Audit timestamps |
+
+Overlap Prevention: `excl_showtimes_no_hall_overlap` (`EXCLUDE USING gist (hall_id WITH =, tstzrange(start_time, end_time, '[)') WITH &&) WHERE (is_active = TRUE)`) prevents overlapping active showtimes in the same hall, including concurrent inserts.
+
+---
+
 ## Planned Schema (Modules 3–8)
 
 - **`movies`**: `id`, `title`, `slug` (UNIQUE), `description`, `duration_minutes`, `release_date`, `rating`, `language`, `poster_url`, `backdrop_url`, `trailer_url`, `is_active`, `created_at`, `updated_at`

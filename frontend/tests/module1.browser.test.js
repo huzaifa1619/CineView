@@ -72,13 +72,9 @@ async function runTests() {
     const pwFields = await page.$$('input[type="password"]');
     results.push({ test: 'M1-03 Signup page renders all fields', pass: pwFields.length === 2 });
 
-    // 4. Guest clicking Book Tickets redirects to /login?redirect=...
-    await page.goto(BASE, { waitUntil: 'networkidle0' });
-    const bookTicketsBtn = await page.evaluateHandle(() =>
-      [...document.querySelectorAll('button')].find((e) => e.textContent.includes('Book Tickets'))
-    );
-    await bookTicketsBtn.asElement().click();
-    await sleep(500);
+    // 4. Guest accessing /booking redirects to /login?redirect=%2Fbooking
+    await page.goto(`${BASE}/booking`, { waitUntil: 'networkidle0' });
+    await sleep(400);
     results.push({
       test: 'M1-04 Guest booking redirects to /login?redirect=...',
       pass: page.url().includes('/login?redirect=%2Fbooking'),

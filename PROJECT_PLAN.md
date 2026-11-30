@@ -18,8 +18,8 @@
 | # | Module | Status |
 |---|--------|--------|
 | 1 | Project Foundation and Authentication | ✅ Complete |
-| 2 | Cinematic Homepage and Movie Catalogue | Pending |
-| 3 | Movie Details and Showtimes | Pending |
+| 2 | Cinematic Homepage and Movie Catalogue | ✅ Complete |
+| 3 | Movie Details and Showtimes | ✅ Complete |
 | 4 | Interactive Seat Selection | Pending |
 | 5 | Ticket Booking and Simulated Payment | Pending |
 | 6 | User Dashboard and Digital Tickets | Pending |

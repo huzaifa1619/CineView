@@ -113,3 +113,35 @@ A: SHA-256 is fast — an attacker can compute billions of hashes per second. bc
 | `GET` | `/api/movies/featured` | None | Featured movies ordered by `featured_order` |
 | `GET` | `/api/movies/:id` | None | Single movie details with genres (`400` invalid ID, `404` not found) |
 | `GET` | `/api/genres` | None | Active genres ordered alphabetically |
+
+---
+
+## Module 3 — Movie Details & Showtimes
+
+### New Tables & Relationships
+- **`cinemas` (1) → `cinema_halls` (N):** Each cinema has multiple halls (`total_rows`, `total_cols`, `hall_type`) ready for Module 4 seat maps and Module 9–10 3D layouts.
+- **`movies` (1) → `showtimes` (N) ← `cinema_halls` (1):** A showtime links one movie to one hall at a specific `TIMESTAMPTZ` window (`start_time` to `end_time`) with a positive `base_price` in PKR.
+
+### Key Concepts
+1. **Database-Level Overlap Prevention (`btree_gist`):**
+   - `excl_showtimes_no_hall_overlap` uses `EXCLUDE USING gist (hall_id WITH =, tstzrange(start_time, end_time, '[)') WITH &&) WHERE (is_active = TRUE)`.
+   - Even if two requests try to schedule overlapping showtimes in the same hall at the exact same millisecond, PostgreSQL rejects the conflicting transaction with error code `23P01`.
+2. **Pakistan Local Time (`Asia/Karachi`):**
+   - Showtime `start_time` and `end_time` are stored in UTC-aware `TIMESTAMPTZ` columns.
+   - Date filtering converts to Pakistan Standard Time (`(s.start_time AT TIME ZONE 'Asia/Karachi')::date = $3::date`) and enforces `s.start_time > NOW()` so expired showtimes never appear.
+3. **Dependent React State Resets (`ShowtimeBookingPanel.jsx`):**
+   - Changing **Location** clears `cinemas`, `selectedCinemaId`, `showtimes`, and `selectedShowtimeId`, then loads cinemas for the new city.
+   - Changing **Cinema** or **Date** clears `selectedShowtimeId` and fetches fresh showtimes from `/api/showtimes`.
+4. **Server-Side Price & Availability Integrity:**
+   - The frontend only passes `?showtimeId=<id>` to `/booking`. `BookingDemoPage` calls `GET /api/showtimes/:id` to retrieve the authoritative movie, cinema, hall, time, and PKR price from PostgreSQL—never trusting prices from URL query parameters.
+5. **Authentication Flow:**
+   - Guests can browse `/movies/:id` and select locations, cinemas, dates, and showtimes freely.
+   - Clicking `Continue to Seats` while logged out redirects to `/login?redirect=%2Fbooking%3FshowtimeId%3D...`, and restores the exact showtime booking flow after login or signup.
+
+### Module 3 API Endpoints
+| Method | Path | Auth | Description |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/locations` | None | Distinct active cinema cities (`Islamabad`, `Rawalpindi`) |
+| `GET` | `/api/cinemas?city=...` | None | Active cinemas filtered by city |
+| `GET` | `/api/showtimes?movieId=&cinemaId=&date=` | None | Active future showtimes for movie, cinema, and PKT date |
+| `GET` | `/api/showtimes/:id` | None | Authoritative showtime details & PKR price (`400`/`404`/`410`) |

@@ -110,15 +110,36 @@ async function runTests() {
     );
     results.push({ test: '/movies catalogue and empty-result state work', pass: emptyStateOk });
 
-    // 6. Guest clicking Book Tickets preserves movieId through signup to /booking?movieId=...
+    // 6. Book Tickets navigates to /movies/:id and preserves booking flow through signup
     await page.goto(BASE, { waitUntil: 'networkidle0' });
     await sleep(400);
     const bookTicketsBtn = await page.evaluateHandle(() =>
       [...document.querySelectorAll('button')].find((e) => e.textContent.includes('Book Tickets'))
     );
     await bookTicketsBtn.asElement().click();
-    await sleep(500);
-    const redirectedWithMovieId = page.url().includes('/login?redirect=') && page.url().includes('movieId');
+    await sleep(700);
+    const onMovieDetails = /\/movies\/\d+/.test(page.url());
+    const firstShowtimeBtn = await page.$('button[data-showtime-id]');
+    if (!firstShowtimeBtn) {
+      const dateBtns = await page.$$('button[data-date]');
+      if (dateBtns.length > 1) {
+        await dateBtns[1].click();
+        await sleep(600);
+      }
+    }
+    const showtimeBtn = await page.$('button[data-showtime-id]');
+    if (showtimeBtn) {
+      await showtimeBtn.click();
+      await sleep(200);
+    }
+    const continueBtn = await page.evaluateHandle(() =>
+      [...document.querySelectorAll('button')].find((e) => e.textContent.includes('Continue to Seats'))
+    );
+    if (continueBtn.asElement()) {
+      await continueBtn.asElement().click();
+      await sleep(500);
+    }
+    const redirectedWithShowtime = page.url().includes('/login?redirect=') && page.url().includes('showtimeId');
 
     const testEmail = `browser_m2_${Date.now()}@example.com`;
     const signupLink = await page.$('a[href^="/signup"]');
@@ -135,16 +156,16 @@ async function runTests() {
     await createBtn.asElement().click();
     await sleep(1500);
     const bookingHasSelectedMovie = await page.evaluate(
-      () => document.body.textContent.includes('Selected Movie') && document.body.textContent.includes('Ready to Book')
+      () => document.body.textContent.includes('Selected Showtime') && document.body.textContent.includes('Seat Selection Ready')
     );
     results.push({
-      test: 'Book Tickets preserves movieId through auth redirect',
-      pass: redirectedWithMovieId && page.url().includes('/booking?movieId=') && bookingHasSelectedMovie,
+      test: 'Book Tickets preserves showtime through auth redirect',
+      pass: onMovieDetails && redirectedWithShowtime && page.url().includes('/booking?showtimeId=') && bookingHasSelectedMovie,
     });
 
     // 7. User profile dropdown & Logout
-    await page.goto(BASE, { waitUntil: 'networkidle0' });
-    await sleep(400);
+    await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+    await sleep(600);
     const profileBtn = await page.evaluateHandle(() =>
       [...document.querySelectorAll('button')].find((e) => e.textContent.includes('Module2 Tester'))
     );
@@ -162,8 +183,8 @@ async function runTests() {
 
     // 8. Mobile 375px layout check
     await page.setViewport({ width: 375, height: 812 });
-    await page.goto(BASE, { waitUntil: 'networkidle0' });
-    await sleep(400);
+    await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+    await sleep(600);
     await page.screenshot({ path: path.join(SCREENSHOTS_DIR, '04_mobile_m2.png'), fullPage: false });
     const noHorizontalOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth

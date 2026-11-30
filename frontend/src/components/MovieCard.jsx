@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { Calendar, Play, Ticket } from 'lucide-react';
 import MovieImage from './MovieImage';
 import { formatDuration, formatReleaseDate } from '../utils/formatters';
@@ -5,6 +6,7 @@ import { formatDuration, formatReleaseDate } from '../utils/formatters';
 export default function MovieCard({ movie, onBook, onWatchTrailer }) {
   const isNowShowing = movie.status === 'now_showing';
   const primaryGenre = movie.genres?.[0]?.name || 'Cinema';
+  const detailsPath = `/movies/${movie.id}`;
 
   return (
     <article
@@ -17,11 +19,13 @@ export default function MovieCard({ movie, onBook, onWatchTrailer }) {
     >
       {/* Poster */}
       <div className="relative aspect-[2/3] w-full overflow-hidden bg-[#121212]">
-        <MovieImage
-          src={movie.posterPath}
-          alt={movie.title}
-          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-        />
+        <Link to={detailsPath} className="block w-full h-full">
+          <MovieImage
+            src={movie.posterPath}
+            alt={movie.title}
+            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+          />
+        </Link>
         <div
           className="absolute inset-0 pointer-events-none"
           style={{
@@ -61,7 +65,9 @@ export default function MovieCard({ movie, onBook, onWatchTrailer }) {
             className="text-sm font-bold text-white line-clamp-2 min-h-[2.5rem] leading-snug"
             title={movie.title}
           >
-            {movie.title}
+            <Link to={detailsPath} className="hover:text-[#FF3B45] transition-colors">
+              {movie.title}
+            </Link>
           </h3>
           {isNowShowing ? (
             <p className="text-xs mt-1 truncate" style={{ color: '#A3A3A3' }}>

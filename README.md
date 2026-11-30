@@ -112,8 +112,26 @@ Follow the interactive prompts. Admin role cannot be assigned through the public
 ## Running Tests
 
 ```bash
-# Backend auth tests (uses cineview_test DB, no development data touched)
+# Backend automated tests (uses cineview_test DB, no development data touched)
 npm --prefix backend test
+
+# Browser E2E regression & integration tests (Modules 1, 2 & 3)
+node frontend/tests/run-browser-e2e.js
+```
+
+---
+
+## Demonstration Seed Data
+
+```bash
+# Seed genres and movies (idempotent)
+npm --prefix backend run seed
+
+# Seed cinemas, halls, and 7-day showtimes (idempotent)
+npm --prefix backend run seed:showtimes
+
+# Refresh future demonstration showtimes without deleting users or existing bookings
+node backend/src/scripts/seedShowtimes.js --refresh
 ```
 
 ---
