@@ -1,247 +1,819 @@
-import { useState, useEffect, useCallback } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
+  AlertCircle,
+  Armchair,
   ArrowLeft,
+  ArrowRight,
   Calendar,
-  Check,
-  ChevronRight,
+  ChevronDown,
+  ChevronUp,
   Clock,
   CreditCard,
-  Film,
+  Loader2,
+  Lock,
   MapPin,
-  ShieldCheck,
+  Smartphone,
+  Ticket,
+  User,
 } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import MovieImage from '../components/MovieImage';
 import ReservationCountdown from '../components/ReservationCountdown';
+import {
+  EasypaisaLogo,
+  JazzCashLogo,
+  MastercardLogo,
+  VisaLogo,
+} from '../components/PaymentLogos';
+import cinemaBg from '../assets/cinema-bg.jpg';
 import { getReservation } from '../services/seatService';
+import { fetchCheckoutByShowtime, simulatePayment } from '../services/paymentService';
 import { formatPkr, formatShowtimeDate, formatShowtimeTime } from '../utils/formatters';
 
-function CheckoutSteps() {
-  const steps = [
-    { num: 1, label: 'Select Showtime', done: true },
-    { num: 2, label: 'Select Seats', done: true },
-    { num: 3, label: 'Checkout', active: true },
-  ];
+function formatHallLabel(showtime) {
+  const name = showtime?.hallName || '';
+  const type = showtime?.hallType || '';
+  if (type && name && !name.toLowerCase().includes(type.toLowerCase())) {
+    return `${name} (${type})`;
+  }
+  return name;
+}
 
-  return (
-    <div className="flex items-center gap-2 text-xs" aria-label="Booking progress">
-      {steps.map((step, idx) => (
-        <div key={step.num} className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5">
-            <span
-              className="w-5 h-5 rounded-full inline-flex items-center justify-center text-[11px] font-bold"
-              style={{ background: '#E50914', color: '#FFFFFF' }}
-            >
-              {step.done ? <Check size={11} /> : step.num}
-            </span>
-            <span className={step.active ? 'font-semibold text-white' : 'text-neutral-300'}>
-              {step.label}
-            </span>
-          </div>
-          {idx < steps.length - 1 && <ChevronRight size={13} className="text-neutral-600" />}
-        </div>
-      ))}
-    </div>
-  );
+function formatCardNumberInput(raw) {
+  const digits = raw.replace(/\D/g, '').slice(0, 16);
+  return digits.replace(/(\d{4})(?=\d)/g, '$1 ');
+}
+
+function formatExpiryInput(raw) {
+  const digits = raw.replace(/\D/g, '').slice(0, 4);
+  if (digits.length >= 3) {
+    return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+  }
+  return digits;
+}
+
+function generateIdempotencyKey() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `cv-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 export default function CheckoutPage() {
   const [searchParams] = useSearchParams();
+  const { showtimeId: paramShowtimeId } = useParams();
+  const navigate = useNavigate();
+
   const reservationId = searchParams.get('reservationId');
+  const showtimeIdParam = paramShowtimeId || searchParams.get('showtimeId');
 
   const [reservation, setReservation] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');
   const [expired, setExpired] = useState(false);
 
+  // Payment state
+  const [paymentMethod, setPaymentMethod] = useState('card');
+  const [cardholderName, setCardholderName] = useState('');
+  const [cardNumber, setCardNumber] = useState('');
+  const [expiry, setExpiry] = useState('');
+  const [cvv, setCvv] = useState('');
+
+  const [mobileNumber, setMobileNumber] = useState('');
+  const [verificationCode, setVerificationCode] = useState('');
+
+  const [credsOpen, setCredsOpen] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [paymentError, setPaymentError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const idempotencyKeyRef = useRef('');
+  const redirectTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) clearTimeout(redirectTimerRef.current);
+    };
+  }, []);
+
   const loadReservation = useCallback(async () => {
-    if (!reservationId) {
-      setError('No reservation ID provided.');
+    if (!reservationId && !showtimeIdParam) {
+      setLoadError('No active reservation found. Please select seats first.');
       setLoading(false);
       return;
     }
+
     setLoading(true);
-    setError('');
+    setLoadError('');
     try {
-      const res = await getReservation(reservationId);
-      setReservation(res.reservation);
-      if (res.reservation?.status !== 'active') {
+      let resData;
+      if (reservationId) {
+        const res = await getReservation(reservationId);
+        resData = res.reservation;
+      } else {
+        const res = await fetchCheckoutByShowtime(showtimeIdParam);
+        resData = res.reservation;
+      }
+
+      setReservation(resData);
+
+      // Restore or initialize stable idempotency key for this reservation
+      const storageKey = `cv_idem_${resData.id}`;
+      let savedKey = sessionStorage.getItem(storageKey);
+      if (!savedKey) {
+        savedKey = generateIdempotencyKey();
+        sessionStorage.setItem(storageKey, savedKey);
+      }
+      idempotencyKeyRef.current = savedKey;
+
+      if (resData?.status !== 'active' || new Date(resData.expiresAt) <= new Date()) {
         setExpired(true);
       }
     } catch (err) {
-      setError(err.message || 'Unable to load reservation.');
+      setLoadError(err.message || 'Unable to load reservation.');
     } finally {
       setLoading(false);
     }
-  }, [reservationId]);
+  }, [reservationId, showtimeIdParam]);
 
   useEffect(() => {
     loadReservation();
   }, [loadReservation]);
 
+  const handleExpired = useCallback(() => {
+    setExpired(true);
+    setPaymentError('Your reservation has expired. Redirecting to seat selection...');
+    if (reservation?.showtimeId && !redirectTimerRef.current) {
+      redirectTimerRef.current = setTimeout(() => {
+        navigate(`/booking?showtimeId=${reservation.showtimeId}`, { replace: true });
+      }, 2200);
+    }
+  }, [reservation?.showtimeId, navigate]);
+
+  // Group seats by category for breakdown (no convenience fees!)
+  const categoryBreakdown = useMemo(() => {
+    const map = {};
+    for (const seat of reservation?.seats || []) {
+      const catName = seat.category?.name || 'Standard';
+      if (!map[catName]) {
+        map[catName] = { count: 0, priceEach: seat.pricePaid, subtotal: 0 };
+      }
+      map[catName].count += 1;
+      map[catName].subtotal += Number(seat.pricePaid);
+    }
+    return Object.entries(map);
+  }, [reservation?.seats]);
+
+  const handleMethodChange = (nextMethod) => {
+    setPaymentMethod(nextMethod);
+    setFieldErrors({});
+    setPaymentError('');
+  };
+
+  const applyTestCredentials = (outcome) => {
+    setFieldErrors({});
+    setPaymentError('');
+    if (paymentMethod === 'card') {
+      setCardholderName('Test Customer');
+      setCardNumber(outcome === 'success' ? '4242 4242 4242 4242' : '4000 0000 0000 0002');
+      setExpiry('12/28');
+      setCvv('123');
+    } else {
+      setMobileNumber(outcome === 'success' ? '03000000001' : '03000000002');
+      setVerificationCode('123456');
+    }
+  };
+
+  const validateForm = () => {
+    const errors = {};
+    if (paymentMethod === 'card') {
+      if (cardholderName.trim().length < 2) {
+        errors.cardholderName = 'Enter the cardholder name (at least 2 characters).';
+      }
+      const digits = cardNumber.replace(/\s+/g, '');
+      if (!/^\d{16}$/.test(digits)) {
+        errors.cardNumber = 'Card number must be 16 digits.';
+      }
+      const expMatch = /^(\d{2})\/(\d{2})$/.exec(expiry.trim());
+      if (!expMatch) {
+        errors.expiry = 'Enter expiry as MM/YY.';
+      } else {
+        const m = parseInt(expMatch[1], 10);
+        const y = 2000 + parseInt(expMatch[2], 10);
+        if (m < 1 || m > 12) {
+          errors.expiry = 'Invalid month (01–12).';
+        } else if (new Date(y, m, 0, 23, 59, 59) < new Date()) {
+          errors.expiry = 'Card is expired.';
+        }
+      }
+      if (!/^\d{3}$/.test(cvv.trim())) {
+        errors.cvv = 'CVV must be 3 digits.';
+      }
+    } else {
+      const mob = mobileNumber.replace(/[\s-]+/g, '');
+      if (!/^03\d{9}$/.test(mob)) {
+        errors.mobileNumber = 'Enter a valid 11-digit mobile number (03XXXXXXXXX).';
+      }
+      if (!/^\d{6}$/.test(verificationCode.trim())) {
+        errors.verificationCode = 'Enter the 6-digit demo verification code.';
+      }
+    }
+    setFieldErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
+
+  const handlePayNow = async (e) => {
+    e.preventDefault();
+    if (submitting || expired || !reservation) return;
+    setPaymentError('');
+
+    if (!validateForm()) return;
+
+    setSubmitting(true);
+    try {
+      // Simulated 1.2s processing delay
+      await new Promise((r) => setTimeout(r, 1200));
+
+      const paymentDetails =
+        paymentMethod === 'card'
+          ? {
+              cardholderName: cardholderName.trim(),
+              cardNumber: cardNumber.replace(/\s+/g, ''),
+              expiry: expiry.trim(),
+              cvv: cvv.trim(),
+            }
+          : {
+              mobileNumber: mobileNumber.replace(/[\s-]+/g, ''),
+              verificationCode: verificationCode.trim(),
+            };
+
+      const res = await simulatePayment({
+        reservationId: reservation.id,
+        paymentMethod,
+        idempotencyKey: idempotencyKeyRef.current,
+        paymentDetails,
+      });
+
+      if (res.success && res.booking?.bookingReference) {
+        sessionStorage.removeItem(`cv_idem_${reservation.id}`);
+        navigate(`/booking-confirmation/${res.booking.bookingReference}`, { replace: true });
+      }
+    } catch (err) {
+      // Rotate idempotency key after a failed/declined attempt so the user can retry cleanly
+      if (reservation?.id) {
+        const nextKey = generateIdempotencyKey();
+        idempotencyKeyRef.current = nextKey;
+        sessionStorage.setItem(`cv_idem_${reservation.id}`, nextKey);
+      }
+
+      if (err.status === 410 || String(err.message || '').toLowerCase().includes('expired')) {
+        handleExpired();
+      } else {
+        setPaymentError(
+          err.message ||
+            'Payment declined. Your seats are still reserved. Please try again or select another payment method.'
+        );
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#080808]">
+    <div className="min-h-screen flex flex-col bg-[#080808] relative">
       <Navbar />
 
-      <main className="flex-1 pt-20 pb-14">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6">
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-6">
-            <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-neutral-400">
-              <Link to="/" className="hover:text-white">Home</Link>
-              <ChevronRight size={13} />
-              <Link to="/movies" className="hover:text-white">Movies</Link>
-              <ChevronRight size={13} />
-              <span className="text-white font-medium">Checkout</span>
-            </nav>
-            <CheckoutSteps />
-          </div>
+      {/* Subtle Cinema Auditorium Background */}
+      <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
+        <img
+          src={cinemaBg}
+          alt=""
+          className="w-full h-full object-cover opacity-20 blur-[2px]"
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(ellipse at 50% 20%, rgba(229, 9, 20, 0.14) 0%, rgba(8, 8, 8, 0.92) 65%, #080808 100%)',
+          }}
+        />
+      </div>
 
+      <main className="relative z-10 flex-1 pt-20 pb-10">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 md:px-10">
           {loading ? (
-            <div className="h-72 rounded-2xl bg-white/5 border border-white/10 animate-pulse" />
-          ) : error || !reservation ? (
-            <div
-              className="rounded-2xl p-8 border text-center space-y-4"
-              style={{
-                background: 'rgba(18, 18, 20, 0.88)',
-                borderColor: 'rgba(255,255,255,0.1)',
-              }}
-            >
-              <h1 className="text-xl font-bold text-white">Reservation Not Found</h1>
-              <p className="text-sm text-neutral-400">{error || 'This reservation could not be loaded.'}</p>
-              <Link
-                to="/movies"
-                className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-xs font-bold cv-btn-primary"
-              >
-                Browse Movies
-              </Link>
+            <div className="space-y-6 animate-pulse">
+              <div className="h-16 rounded-2xl bg-white/5 border border-white/10" />
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <div className="lg:col-span-7 h-[460px] rounded-2xl bg-white/5 border border-white/10" />
+                <div className="lg:col-span-5 h-[460px] rounded-2xl bg-white/5 border border-white/10" />
+              </div>
             </div>
-          ) : (
+          ) : loadError || !reservation ? (
             <div
-              className="rounded-2xl border overflow-hidden"
+              className="max-w-xl mx-auto rounded-2xl p-8 border text-center space-y-4 my-10"
               style={{
-                background: 'rgba(18, 18, 20, 0.9)',
-                borderColor: 'rgba(255,255,255,0.1)',
+                background: 'rgba(18, 18, 22, 0.9)',
+                borderColor: 'rgba(255,255,255,0.12)',
                 backdropFilter: 'blur(16px)',
               }}
             >
-              {/* Header */}
-              <div className="px-6 py-5 border-b border-white/10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="w-1 h-5 rounded-full bg-[#E50914]" />
-                    <h1 className="text-xl font-extrabold text-white">Checkout Summary</h1>
+              <h1 className="text-xl font-bold text-white">Checkout Unavailable</h1>
+              <p className="text-sm text-neutral-400">
+                {loadError || 'This reservation could not be loaded or has expired.'}
+              </p>
+              <Link
+                to={showtimeIdParam ? `/booking?showtimeId=${showtimeIdParam}` : '/movies'}
+                className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-xs font-bold cv-btn-primary"
+              >
+                {showtimeIdParam ? 'Return to Seat Selection' : 'Browse Movies'}
+              </Link>
+            </div>
+          ) : (
+            <>
+              {/* Checkout Header */}
+              <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 mb-5">
+                <div className="flex items-start gap-3.5">
+                  <Link
+                    to={`/booking?showtimeId=${reservation.showtimeId}`}
+                    aria-label="Back to Seat Selection"
+                    className="mt-0.5 w-9 h-9 rounded-full flex items-center justify-center border border-white/15 bg-white/5 text-neutral-200 hover:bg-white/10 hover:text-white transition-colors flex-shrink-0"
+                  >
+                    <ArrowLeft size={16} />
+                  </Link>
+                  <div>
+                    <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+                      Checkout &amp; Payment
+                    </h1>
+                    <p className="text-xs sm:text-sm text-neutral-400 mt-0.5">
+                      Complete your payment to confirm your booking.
+                    </p>
                   </div>
-                  <p className="text-xs text-neutral-400 mt-1">
-                    Reservation #{reservation.id} &bull; Authoritative backend pricing
-                  </p>
                 </div>
 
                 {reservation.status === 'active' && !expired ? (
                   <ReservationCountdown
                     expiresAt={reservation.expiresAt}
-                    onExpired={() => setExpired(true)}
+                    onExpired={handleExpired}
+                    label="Reservation Expires In:"
+                    subtitle="Your selected seats are temporarily reserved."
                   />
                 ) : (
-                  <span className="px-3 py-1.5 rounded-lg text-xs font-bold bg-red-950/60 border border-red-500/40 text-red-300">
-                    Reservation {reservation.status === 'expired' || expired ? 'Expired' : reservation.status}
-                  </span>
+                  <div className="px-4 py-2 rounded-xl border border-red-500/50 bg-red-950/60 text-xs font-bold text-red-200">
+                    Reservation Expired
+                  </div>
                 )}
               </div>
 
-              {/* Movie & Showtime */}
-              <div className="p-6 border-b border-white/10 flex flex-col sm:flex-row gap-5">
-                <div className="w-20 h-28 rounded-xl overflow-hidden flex-shrink-0 bg-white/5 border border-white/10">
-                  <MovieImage
-                    src={reservation.movie?.posterPath}
-                    alt={reservation.movie?.title || 'Movie poster'}
-                    eager
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <h2 className="text-lg font-bold text-white">{reservation.movie?.title}</h2>
-                  <div className="flex flex-wrap gap-3 text-xs text-neutral-300">
-                    <span className="inline-flex items-center gap-1.5">
-                      <MapPin size={13} className="text-[#E50914]" />
-                      {reservation.showtime?.cinemaName}
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <Film size={13} className="text-[#E50914]" />
-                      {reservation.showtime?.hallType &&
-                      reservation.showtime?.hallName &&
-                      !reservation.showtime.hallName
-                        .toLowerCase()
-                        .includes(reservation.showtime.hallType.toLowerCase())
-                        ? `${reservation.showtime.hallName} (${reservation.showtime.hallType})`
-                        : reservation.showtime?.hallName}
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <Calendar size={13} className="text-[#E50914]" />
-                      {formatShowtimeDate(reservation.showtime?.startTime)}
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <Clock size={13} className="text-[#E50914]" />
-                      {formatShowtimeTime(reservation.showtime?.startTime)}
-                    </span>
+              {/* Two-Column Checkout Grid */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                {/* Left Panel: Payment Method & Form */}
+                <section
+                  className="lg:col-span-7 rounded-2xl p-5 sm:p-6 border"
+                  style={{
+                    background: 'rgba(18, 18, 22, 0.9)',
+                    borderColor: 'rgba(229, 9, 20, 0.25)',
+                    boxShadow: '0 20px 50px rgba(0,0,0,0.5)',
+                    backdropFilter: 'blur(18px)',
+                  }}
+                  aria-label="Payment Form"
+                >
+                  <div className="flex items-center gap-2.5 mb-4">
+                    <CreditCard size={18} className="text-[#E50914]" />
+                    <h2 className="text-base sm:text-lg font-bold text-white">
+                      Choose Payment Method
+                    </h2>
                   </div>
-                </div>
-              </div>
 
-              {/* Reserved Seats Breakdown */}
-              <div className="p-6 border-b border-white/10 space-y-3">
-                <h3 className="text-sm font-semibold text-white">
-                  Reserved Seats ({reservation.seats?.length || 0})
-                </h3>
-                <div className="divide-y divide-white/5 rounded-xl border border-white/10 bg-white/[0.02]">
-                  {reservation.seats?.map((s) => (
-                    <div key={s.id} className="px-4 py-3 flex items-center justify-between text-xs">
-                      <div className="flex items-center gap-3">
-                        <span className="px-2.5 py-1 rounded-md font-bold text-white bg-[#E50914]/20 border border-[#E50914]/40">
+                  {/* Method Tabs */}
+                  <div className="grid grid-cols-3 gap-2.5 mb-4" role="tablist" aria-label="Payment Methods">
+                    {[
+                      { id: 'card', label: 'Debit / Credit Card', icon: <CreditCard size={15} className="flex-shrink-0" /> },
+                      { id: 'jazzcash', label: 'JazzCash', icon: <JazzCashLogo className="w-5 h-5 flex-shrink-0" /> },
+                      { id: 'easypaisa', label: 'Easypaisa', icon: <EasypaisaLogo className="w-5 h-5 flex-shrink-0" /> },
+                    ].map((tab) => {
+                      const active = paymentMethod === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          onClick={() => handleMethodChange(tab.id)}
+                          disabled={submitting || expired}
+                          className="flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs sm:text-sm font-semibold border transition-all disabled:opacity-50"
+                          style={{
+                            background: active
+                              ? 'linear-gradient(135deg, #E50914 0%, #9E060E 100%)'
+                              : 'rgba(255, 255, 255, 0.04)',
+                            borderColor: active ? '#FF4D58' : 'rgba(255, 255, 255, 0.12)',
+                            color: active ? '#FFFFFF' : '#D4D4D8',
+                            boxShadow: active ? '0 0 18px rgba(229, 9, 20, 0.35)' : 'none',
+                          }}
+                        >
+                          {tab.icon}
+                          <span className="truncate">{tab.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Dynamic Form */}
+                  <form onSubmit={handlePayNow} noValidate className="space-y-3.5">
+                    {paymentMethod === 'card' ? (
+                      <>
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-semibold text-neutral-300">
+                            Card Details
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <VisaLogo className="h-5 w-auto" />
+                            <MastercardLogo className="h-5 w-auto" />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label htmlFor="cardholderName" className="block text-xs font-medium text-neutral-300 mb-1">
+                            Cardholder Name
+                          </label>
+                          <div className="relative">
+                            <User size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400" />
+                            <input
+                              id="cardholderName"
+                              type="text"
+                              value={cardholderName}
+                              onChange={(e) => {
+                                setCardholderName(e.target.value);
+                                setFieldErrors((p) => ({ ...p, cardholderName: '' }));
+                              }}
+                              placeholder="e.g. Muhammad Ali"
+                              disabled={submitting || expired}
+                              className="w-full pl-10 pr-4 py-2 rounded-xl text-sm text-white bg-white/[0.04] border border-white/15 focus:outline-none focus:border-[#E50914] disabled:opacity-50"
+                            />
+                          </div>
+                          {fieldErrors.cardholderName && (
+                            <p className="text-xs text-red-400 mt-1">{fieldErrors.cardholderName}</p>
+                          )}
+                        </div>
+
+                        <div>
+                          <label htmlFor="cardNumber" className="block text-xs font-medium text-neutral-300 mb-1">
+                            Card Number
+                          </label>
+                          <div className="relative">
+                            <CreditCard size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400" />
+                            <input
+                              id="cardNumber"
+                              type="text"
+                              inputMode="numeric"
+                              value={cardNumber}
+                              onChange={(e) => {
+                                setCardNumber(formatCardNumberInput(e.target.value));
+                                setFieldErrors((p) => ({ ...p, cardNumber: '' }));
+                              }}
+                              placeholder="4242 4242 4242 4242"
+                              maxLength={19}
+                              disabled={submitting || expired}
+                              className="w-full pl-10 pr-4 py-2 rounded-xl text-sm text-white tracking-wider bg-white/[0.04] border border-white/15 focus:outline-none focus:border-[#E50914] disabled:opacity-50"
+                            />
+                          </div>
+                          {fieldErrors.cardNumber && (
+                            <p className="text-xs text-red-400 mt-1">{fieldErrors.cardNumber}</p>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <label htmlFor="cardExpiry" className="block text-xs font-medium text-neutral-300 mb-1">
+                              Expiry Date
+                            </label>
+                            <div className="relative">
+                              <Calendar size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400" />
+                              <input
+                                id="cardExpiry"
+                                type="text"
+                                inputMode="numeric"
+                                value={expiry}
+                                onChange={(e) => {
+                                  setExpiry(formatExpiryInput(e.target.value));
+                                  setFieldErrors((p) => ({ ...p, expiry: '' }));
+                                }}
+                                placeholder="MM/YY"
+                                maxLength={5}
+                                disabled={submitting || expired}
+                                className="w-full pl-10 pr-4 py-2 rounded-xl text-sm text-white bg-white/[0.04] border border-white/15 focus:outline-none focus:border-[#E50914] disabled:opacity-50"
+                              />
+                            </div>
+                            {fieldErrors.expiry && (
+                              <p className="text-xs text-red-400 mt-1">{fieldErrors.expiry}</p>
+                            )}
+                          </div>
+
+                          <div>
+                            <label htmlFor="cardCvv" className="block text-xs font-medium text-neutral-300 mb-1">
+                              CVV
+                            </label>
+                            <div className="relative">
+                              <Lock size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400" />
+                              <input
+                                id="cardCvv"
+                                type="password"
+                                inputMode="numeric"
+                                value={cvv}
+                                onChange={(e) => {
+                                  setCvv(e.target.value.replace(/\D/g, '').slice(0, 3));
+                                  setFieldErrors((p) => ({ ...p, cvv: '' }));
+                                }}
+                                placeholder="123"
+                                maxLength={3}
+                                disabled={submitting || expired}
+                                className="w-full pl-10 pr-4 py-2 rounded-xl text-sm text-white bg-white/[0.04] border border-white/15 focus:outline-none focus:border-[#E50914] disabled:opacity-50"
+                              />
+                            </div>
+                            {fieldErrors.cvv && (
+                              <p className="text-xs text-red-400 mt-1">{fieldErrors.cvv}</p>
+                            )}
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="flex items-center gap-2 text-xs font-semibold text-neutral-300">
+                          {paymentMethod === 'jazzcash' ? (
+                            <JazzCashLogo className="w-4 h-4" />
+                          ) : (
+                            <EasypaisaLogo className="w-4 h-4" />
+                          )}
+                          <span>
+                            {paymentMethod === 'jazzcash' ? 'JazzCash Wallet Details' : 'Easypaisa Wallet Details'}
+                          </span>
+                        </div>
+
+                        <div>
+                          <label htmlFor="walletMobile" className="block text-xs font-medium text-neutral-300 mb-1">
+                            Mobile Number
+                          </label>
+                          <div className="relative">
+                            <Smartphone size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400" />
+                            <input
+                              id="walletMobile"
+                              type="tel"
+                              inputMode="numeric"
+                              value={mobileNumber}
+                              onChange={(e) => {
+                                setMobileNumber(e.target.value.replace(/\D/g, '').slice(0, 11));
+                                setFieldErrors((p) => ({ ...p, mobileNumber: '' }));
+                              }}
+                              placeholder="03000000001"
+                              maxLength={11}
+                              disabled={submitting || expired}
+                              className="w-full pl-10 pr-4 py-2 rounded-xl text-sm text-white bg-white/[0.04] border border-white/15 focus:outline-none focus:border-[#E50914] disabled:opacity-50"
+                            />
+                          </div>
+                          {fieldErrors.mobileNumber && (
+                            <p className="text-xs text-red-400 mt-1">{fieldErrors.mobileNumber}</p>
+                          )}
+                        </div>
+
+                        <div>
+                          <label htmlFor="walletCode" className="block text-xs font-medium text-neutral-300 mb-1">
+                            Verification Code
+                          </label>
+                          <div className="relative">
+                            <Lock size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400" />
+                            <input
+                              id="walletCode"
+                              type="text"
+                              inputMode="numeric"
+                              value={verificationCode}
+                              onChange={(e) => {
+                                setVerificationCode(e.target.value.replace(/\D/g, '').slice(0, 6));
+                                setFieldErrors((p) => ({ ...p, verificationCode: '' }));
+                              }}
+                              placeholder="123456"
+                              maxLength={6}
+                              disabled={submitting || expired}
+                              className="w-full pl-10 pr-4 py-2 rounded-xl text-sm text-white tracking-widest bg-white/[0.04] border border-white/15 focus:outline-none focus:border-[#E50914] disabled:opacity-50"
+                            />
+                          </div>
+                          {fieldErrors.verificationCode && (
+                            <p className="text-xs text-red-400 mt-1">{fieldErrors.verificationCode}</p>
+                          )}
+                        </div>
+                      </>
+                    )}
+
+                    {/* Expandable Test Payment Credentials */}
+                    <div className="rounded-xl border border-white/10 bg-white/[0.02] overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => setCredsOpen((v) => !v)}
+                        className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold text-neutral-300 hover:text-white transition-colors"
+                      >
+                        <span>Test Payment Credentials</span>
+                        {credsOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                      </button>
+
+                      {credsOpen && (
+                        <div className="px-3.5 pb-3.5 pt-1 border-t border-white/10 space-y-2.5 text-[11px] text-neutral-300">
+                          {paymentMethod === 'card' ? (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              <div className="p-2 rounded-lg bg-black/30 border border-white/10">
+                                <p className="font-semibold text-emerald-400">Success Card</p>
+                                <p>Number: 4242 4242 4242 4242</p>
+                                <p>Expiry: 12/28 &bull; CVV: 123</p>
+                              </div>
+                              <div className="p-2 rounded-lg bg-black/30 border border-white/10">
+                                <p className="font-semibold text-red-400">Declined Card</p>
+                                <p>Number: 4000 0000 0000 0002</p>
+                                <p>Expiry: 12/28 &bull; CVV: 123</p>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              <div className="p-2 rounded-lg bg-black/30 border border-white/10">
+                                <p className="font-semibold text-emerald-400">Success Wallet</p>
+                                <p>Mobile: 03000000001</p>
+                                <p>Code: 123456</p>
+                              </div>
+                              <div className="p-2 rounded-lg bg-black/30 border border-white/10">
+                                <p className="font-semibold text-red-400">Declined Wallet</p>
+                                <p>Mobile: 03000000002</p>
+                                <p>Code: 123456</p>
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              onClick={() => applyTestCredentials('success')}
+                              disabled={submitting || expired}
+                              className="px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-50"
+                            >
+                              Use Successful Test Payment
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => applyTestCredentials('failed')}
+                              disabled={submitting || expired}
+                              className="px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-red-500/15 border border-red-500/40 text-red-300 hover:bg-red-500/25 disabled:opacity-50"
+                            >
+                              Use Failed Test Payment
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Payment Error Banner */}
+                    {paymentError && (
+                      <div
+                        role="alert"
+                        className="rounded-xl p-3 border flex items-start gap-2.5 text-xs font-medium"
+                        style={{
+                          background: 'rgba(229, 9, 20, 0.16)',
+                          borderColor: 'rgba(229, 9, 20, 0.55)',
+                          color: '#FCA5A5',
+                        }}
+                      >
+                        <AlertCircle size={16} className="text-[#E50914] flex-shrink-0 mt-0.5" />
+                        <span>{paymentError}</span>
+                      </div>
+                    )}
+
+                    {/* Pay Now Button */}
+                    <button
+                      type="submit"
+                      disabled={submitting || expired}
+                      className="w-full cv-btn-primary py-3 px-6 rounded-xl text-sm font-bold flex items-center justify-center gap-2.5 disabled:opacity-45 disabled:cursor-not-allowed disabled:shadow-none"
+                    >
+                      {submitting ? (
+                        <>
+                          <Loader2 size={17} className="animate-spin" />
+                          Processing Payment...
+                        </>
+                      ) : (
+                        <>
+                          <Lock size={15} />
+                          Pay Now
+                          <ArrowRight size={16} />
+                        </>
+                      )}
+                    </button>
+
+                    <p className="text-center text-[11px] text-neutral-400">
+                      Test payment only. No real money will be charged.
+                    </p>
+                  </form>
+                </section>
+
+                {/* Right Panel: Booking Summary */}
+                <aside
+                  className="lg:col-span-5 rounded-2xl border overflow-hidden lg:sticky lg:top-24"
+                  style={{
+                    background: 'rgba(18, 18, 22, 0.9)',
+                    borderColor: 'rgba(229, 9, 20, 0.25)',
+                    boxShadow: '0 20px 50px rgba(0,0,0,0.5)',
+                    backdropFilter: 'blur(18px)',
+                  }}
+                  aria-label="Booking Summary"
+                >
+                  <div className="px-6 py-4 border-b border-white/10 flex items-center gap-2.5">
+                    <Ticket size={18} className="text-[#E50914]" />
+                    <h2 className="text-base sm:text-lg font-bold text-white">Booking Summary</h2>
+                  </div>
+
+                  {/* Movie & Showtime */}
+                  <div className="p-6 border-b border-white/10 flex gap-4">
+                    <div className="w-20 h-28 rounded-xl overflow-hidden flex-shrink-0 bg-white/5 border border-white/10">
+                      <MovieImage
+                        src={reservation.movie?.posterPath}
+                        alt={reservation.movie?.title || 'Movie poster'}
+                        eager
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div className="min-w-0 space-y-2">
+                      <h3 className="text-base sm:text-lg font-bold text-white leading-snug">
+                        {reservation.movie?.title}
+                      </h3>
+
+                      {reservation.movie?.genres?.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {reservation.movie.genres.map((g) => (
+                            <span
+                              key={g}
+                              className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-white/5 border border-white/10 text-neutral-300"
+                            >
+                              {g}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="space-y-1 pt-0.5 text-xs text-neutral-300">
+                        <p className="flex items-center gap-1.5">
+                          <MapPin size={12} className="text-[#E50914] flex-shrink-0" />
+                          <span>
+                            {reservation.showtime?.cinemaName} &bull; {formatHallLabel(reservation.showtime)}
+                          </span>
+                        </p>
+                        <p className="flex items-center gap-1.5">
+                          <Calendar size={12} className="text-[#E50914] flex-shrink-0" />
+                          <span>{formatShowtimeDate(reservation.showtime?.startTime)}</span>
+                        </p>
+                        <p className="flex items-center gap-1.5">
+                          <Clock size={12} className="text-[#E50914] flex-shrink-0" />
+                          <span>{formatShowtimeTime(reservation.showtime?.startTime)}</span>
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Selected Seats */}
+                  <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between gap-3">
+                    <span className="inline-flex items-center gap-2 text-xs font-medium text-neutral-300">
+                      <Armchair size={14} className="text-[#E50914]" />
+                      Selected Seats
+                    </span>
+                    <div className="flex flex-wrap justify-end gap-1.5">
+                      {reservation.seats?.map((s) => (
+                        <span
+                          key={s.id}
+                          className="px-2.5 py-0.5 rounded-md text-xs font-bold text-white bg-[#E50914]/20 border border-[#E50914]/45"
+                        >
                           {s.rowLabel}{s.seatNumber}
                         </span>
-                        <span className="text-neutral-300">{s.category?.name}</span>
-                      </div>
-                      <span className="font-semibold text-white">{formatPkr(s.pricePaid)}</span>
+                      ))}
                     </div>
-                  ))}
-                </div>
+                  </div>
 
-                <div className="pt-3 flex items-center justify-between">
-                  <span className="text-base font-bold text-white">Total Amount</span>
-                  <span className="text-2xl font-black text-[#E50914]">
-                    {formatPkr(reservation.totalAmount)}
-                  </span>
-                </div>
+                  {/* Category-Wise Breakdown (no extra fees) */}
+                  <div className="px-6 py-4 border-b border-white/10 space-y-2">
+                    {categoryBreakdown.map(([catName, info]) => (
+                      <div key={catName} className="flex items-center justify-between text-xs">
+                        <span className="text-neutral-300">
+                          {catName} &times; {info.count}{' '}
+                          <span className="text-neutral-500">({formatPkr(info.priceEach)} each)</span>
+                        </span>
+                        <span className="font-semibold text-white">{formatPkr(info.subtotal)}</span>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Total Amount */}
+                  <div className="px-6 py-5 flex items-center justify-between">
+                    <span className="text-base font-bold text-white">Total Amount</span>
+                    <span className="text-2xl font-black text-[#E50914]">
+                      {formatPkr(reservation.totalAmount)}
+                    </span>
+                  </div>
+                </aside>
               </div>
-
-              {/* Actions */}
-              <div className="p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                <Link
-                  to={`/booking?showtimeId=${reservation.showtimeId}`}
-                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs font-semibold border border-white/15 text-neutral-200 hover:bg-white/5 transition-colors"
-                >
-                  <ArrowLeft size={14} />
-                  Back to Seat Selection
-                </Link>
-
-                <div className="flex flex-col items-end gap-1.5">
-                  <button
-                    type="button"
-                    disabled
-                    className="inline-flex items-center justify-center gap-2 px-7 py-3 rounded-xl text-sm font-bold bg-[#E50914]/50 text-white/70 cursor-not-allowed border border-[#E50914]/30"
-                  >
-                    <CreditCard size={16} />
-                    Complete Booking (Module 5)
-                  </button>
-                  <span className="inline-flex items-center gap-1 text-[11px] text-neutral-400">
-                    <ShieldCheck size={12} className="text-[#E50914]" />
-                    Payment processing will be enabled in Module 5.
-                  </span>
-                </div>
-              </div>
-            </div>
+            </>
           )}
         </div>
       </main>

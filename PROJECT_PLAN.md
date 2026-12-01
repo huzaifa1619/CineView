@@ -21,7 +21,7 @@
 | 2 | Cinematic Homepage and Movie Catalogue | ✅ Complete |
 | 3 | Movie Details and Showtimes | ✅ Complete |
 | 4 | Interactive Seat Selection & Reservation System | ✅ Complete |
-| 5 | Ticket Booking and Simulated Payment | Pending |
+| 5 | Ticket Booking and Simulated Payment | ✅ Complete |
 | 6 | User Dashboard and Digital Tickets | Pending |
 | 7 | Admin Dashboard | Pending |
 | 8 | Integration Testing | Pending |

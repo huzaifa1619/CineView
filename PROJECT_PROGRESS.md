@@ -1,8 +1,8 @@
 # Project Progress — CineView
 
-## Current Status: Module 4 Complete (Approved)
+## Current Status: Module 5 Complete (Approved)
 
-**Last Updated:** 2026-12-01
+**Last Updated:** 2026-12-02
 
 ---
 
@@ -47,16 +47,27 @@
   - `SeatSelectionPage` (`/booking?showtimeId=...`), `SeatMap` (semi-3D cushioned SVG cinema chairs with armrests, curved silver-white illuminated `SCREEN`, centered symmetrical aisles with floor markers, and hover category/price pill), `SeatLegend` (horizontal legend below the auditorium), `BookingSummaryPanel` (sticky on desktop with single countdown), `ReservationCountdown`, and `CheckoutPage` (`/checkout?reservationId=...`).
   - 5-second availability polling + visibility-change refresh, page-refresh persistence, 3-step booking progress indicator, and clearly labeled `3D Seat View (Coming Soon)` placeholder.
 
+### Module 5 — Checkout, Simulated Payment & Booking Confirmation System (Complete — Approved)
+- **Database:**
+  - `006_create_bookings_and_payments.sql`: Created `bookings` (`booking_reference` `CV-XXXXXX`, `UNIQUE (reservation_id)`), `booking_seats` (`UNIQUE (showtime_id, seat_id)`), and `payments` (`UNIQUE (user_id, idempotency_key)`, partial unique index on `reservation_id` where `payment_status = 'succeeded'`). Sensitive card/wallet credentials are never persisted.
+- **Backend APIs:**
+  - `GET /api/checkout/:showtimeId` — retrieves authenticated user's active reservation summary for a showtime with server-calculated mixed-category totals (no convenience fees).
+  - `POST /api/payments/simulate` — deterministic simulated gateway (`card`, `jazzcash`, `easypaisa`) with idempotency key protection, `SELECT ... FOR UPDATE` reservation & seat locking, `410` expiry rejection, `402` declined-payment handling (preserves active reservation), and atomic booking confirmation.
+  - `GET /api/bookings/:bookingReference` — owner-only (`403`) confirmed booking retrieval for refresh-persistent confirmation pages.
+- **Frontend:**
+  - `CheckoutPage.jsx` (`/checkout` and `/checkout/:showtimeId`) with continuous server-driven `ReservationCountdown` (never resets across navigation, method switching, refresh, or failed payments), expandable `Test Payment Credentials` helper, real-time validation, and `1.2s` processing feedback.
+  - `BookingConfirmationPage.jsx` (`/booking-confirmation/:bookingReference`) with dynamic poster/genres/showtime/seat breakdown, copyable `CV-XXXXXX` booking reference, payment status/method/transaction reference, and `Book Another Movie` / `Back to Home` navigation.
+
 ---
 
 ## Known Limitations
 
 - Stateless JWT tokens cannot be revoked before expiry (1-day expiry mitigates this); revocation list planned in Module 6.
-- Payment processing and e-ticket generation are deferred to Module 5 (`/checkout` displays the authoritative reservation summary with a Module 5 payment placeholder button).
+- Digital e-ticket downloads, QR codes, and user booking history belong to Module 6.
 - Cinema schedules and movie listings are demonstration data; Admin CRUD management is planned for Module 7.
 
 ---
 
-## Upcoming: Module 5
+## Upcoming: Module 6
 
-- Ticket Booking Confirmation & Simulated Payment Processing (`/checkout` payment flow, `bookings`, `booking_seats`, `payments`).
+- User Dashboard, Booking History & Digital E-Tickets (QR codes, ticket download, and token revocation).

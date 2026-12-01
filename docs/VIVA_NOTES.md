@@ -172,3 +172,24 @@ A: SHA-256 is fast — an attacker can compute billions of hashes per second. bc
 | `PATCH` | `/api/reservations/:id/seats/add` | Required | Add seats to an active hold (max 6 total) |
 | `DELETE` | `/api/reservations/:id/seats/:seatId` | Required | Remove a seat (cancels hold if 0 remain) |
 | `DELETE` | `/api/reservations/:id` | Required | Cancel reservation and release all held seats |
+
+---
+
+## Module 5 — Checkout, Simulated Payment & Booking Confirmation
+
+### Key Concepts
+1. **Shared Server-Driven Timer:**
+   - Checkout reuses the exact `expires_at` timestamp from `seat_reservations` created in Module 4. Navigating to checkout, refreshing, changing payment methods, or failing payment never resets the timer. The backend enforces `expires_at > NOW()` inside the payment transaction and rejects expired holds with `410 Gone`.
+2. **Idempotency & Duplicate Prevention:**
+   - Every checkout attempt sends an `idempotencyKey`. `payments` enforces `UNIQUE (user_id, idempotency_key)`, `bookings` enforces `UNIQUE (reservation_id)`, and `payments` has a partial unique index `WHERE payment_status = 'succeeded'` on `reservation_id`. Double-clicks, refreshes, or concurrent requests return the single confirmed booking without creating duplicates.
+3. **Zero Trust Pricing & Credential Hygiene:**
+   - The backend ignores any client-submitted `amount`/`totalAmount`, recalculating totals from `showtime_seat_prices` / `reservation_seats` inside the transaction. Card numbers, CVVs, mobile numbers, and verification codes are validated in memory and never stored in PostgreSQL.
+4. **Permanent Seat Locking (`booking_seats`):**
+   - Confirmed seats are written to `booking_seats` (`UNIQUE (showtime_id, seat_id)`) and temporary `reservation_seats` rows are cleared. `seatService.js` joins `booking_seats` so confirmed seats remain permanently `booked` even after the original 5-minute reservation window passes.
+
+### Module 5 API Endpoints
+| Method | Path | Auth | Description |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/checkout/:showtimeId` | Required | Active reservation checkout summary for showtime (`410` if expired/missing) |
+| `POST` | `/api/payments/simulate` | Required | Idempotent deterministic simulated payment (`201` created / `200` idempotent / `402` declined / `410` expired) |
+| `GET` | `/api/bookings/:bookingReference` | Required | Owner-only confirmed booking details (`400`/`403`/`404`) |

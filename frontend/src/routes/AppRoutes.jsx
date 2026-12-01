@@ -6,6 +6,7 @@ import LoginPage from '../pages/LoginPage';
 import SignupPage from '../pages/SignupPage';
 import SeatSelectionPage from '../pages/SeatSelectionPage';
 import CheckoutPage from '../pages/CheckoutPage';
+import BookingConfirmationPage from '../pages/BookingConfirmationPage';
 import ProtectedRoute from '../components/ProtectedRoute';
 
 export default function AppRoutes() {
@@ -32,6 +33,22 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute>
             <CheckoutPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/checkout/:showtimeId"
+        element={
+          <ProtectedRoute>
+            <CheckoutPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/booking-confirmation/:bookingReference"
+        element={
+          <ProtectedRoute>
+            <BookingConfirmationPage />
           </ProtectedRoute>
         }
       />

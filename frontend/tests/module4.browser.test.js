@@ -129,21 +129,29 @@ async function runTests() {
     const premiumSeats = await page.$$('button[aria-label*="Premium available"]');
     const vipSeats = await page.$$('button[aria-label*="VIP available"]');
     if (standardSeats.length > 0 && vipSeats.length > 0) {
+      await standardSeats[0].evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await sleep(150);
       await standardSeats[0].click();
-      await sleep(700);
+      await sleep(800);
+      await vipSeats[0].evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await sleep(150);
       await vipSeats[0].click();
-      await sleep(700);
+      await sleep(800);
       if (premiumSeats.length > 0) {
+        await premiumSeats[0].evaluate((el) => el.scrollIntoView({ block: 'center' }));
+        await sleep(100);
         await premiumSeats[0].hover();
         await sleep(250);
       }
     } else {
       const availableSeats = await page.$$('button[aria-label$=" available"]');
       if (availableSeats.length >= 2) {
+        await availableSeats[0].evaluate((el) => el.scrollIntoView({ block: 'center' }));
         await availableSeats[0].click();
-        await sleep(700);
+        await sleep(800);
+        await availableSeats[1].evaluate((el) => el.scrollIntoView({ block: 'center' }));
         await availableSeats[1].click();
-        await sleep(700);
+        await sleep(800);
       }
     }
     await page.screenshot({ path: path.join(SCREENSHOTS_DIR, '02_seats_selected_m4.png'), fullPage: false });
@@ -250,9 +258,9 @@ async function runTests() {
     const checkoutOk = await page.evaluate(() => {
       const txt = document.body.textContent || '';
       return (
-        txt.includes('Checkout Summary') &&
-        txt.includes('Reserved Seats (2)') &&
-        txt.includes('Complete Booking (Module 5)') &&
+        txt.includes('Checkout & Payment') &&
+        txt.includes('Choose Payment Method') &&
+        txt.includes('Pay Now') &&
         /PKR\s+[\d,]+/.test(txt)
       );
     });

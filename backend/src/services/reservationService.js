@@ -33,7 +33,14 @@ async function getReservation(reservationId, userId) {
             m.id    AS movie_id, m.title AS movie_title,
             m.poster_path AS movie_poster_path,
             m.duration_minutes AS movie_duration_minutes,
-            m.age_rating AS movie_age_rating
+            m.age_rating AS movie_age_rating,
+            COALESCE(
+              (SELECT JSON_AGG(g.name ORDER BY g.name)
+                 FROM movie_genres mg
+                 JOIN genres g ON g.id = mg.genre_id
+                WHERE mg.movie_id = m.id),
+              '[]'::json
+            ) AS movie_genres
        FROM seat_reservations sr
        JOIN showtimes s      ON s.id  = sr.showtime_id
        JOIN cinema_halls ch  ON ch.id = s.hall_id
@@ -100,6 +107,7 @@ async function getReservation(reservationId, userId) {
       posterPath: res.movie_poster_path,
       durationMinutes: res.movie_duration_minutes,
       ageRating: res.movie_age_rating,
+      genres: Array.isArray(res.movie_genres) ? res.movie_genres : [],
     },
   };
 }
@@ -153,7 +161,15 @@ async function createReservation(userId, showtimeId, seatIds) {
     if (seatRes.rows.length !== seatIds.length)
       throw new ApiError(400, 'One or more selected seats are invalid for this showtime.');
 
-    // Check for existing active reservations on these seats
+    // Check for existing active reservations or confirmed bookings on these seats
+    const bookedRes = await client.query(
+      `SELECT seat_id FROM booking_seats WHERE seat_id = ANY($1::int[]) AND showtime_id = $2`,
+      [seatIds, showtimeId]
+    );
+    if (bookedRes.rows.length > 0) {
+      throw new ApiError(409, 'One or more seats are already booked. Please choose different seats.');
+    }
+
     const conflictRes = await client.query(
       `SELECT rs.seat_id
          FROM reservation_seats rs
@@ -268,7 +284,14 @@ async function addSeatsToReservation(reservationId, userId, seatIds) {
     if (seatRes.rows.length !== seatIds.length)
       throw new ApiError(400, 'One or more selected seats are invalid.');
 
-    // Check conflicts
+    // Check confirmed bookings & active holds
+    const bookedRes = await client.query(
+      `SELECT seat_id FROM booking_seats WHERE seat_id = ANY($1::int[]) AND showtime_id = $2`,
+      [seatIds, res.showtime_id]
+    );
+    if (bookedRes.rows.length > 0)
+      throw new ApiError(409, 'One or more seats are already booked.');
+
     const conflictRes = await client.query(
       `SELECT rs.seat_id
          FROM reservation_seats rs

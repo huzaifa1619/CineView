@@ -1,19 +1,20 @@
-# Test Report — CineView (Modules 1, 2, 3 & 4)
+# Test Report — CineView (Modules 1–5)
 
 ## Summary
 
 | Category | Executed | Passed | Failed | Unexecuted |
 | :--- | :---: | :---: | :---: | :---: |
-| Backend Automated Tests (`npm --prefix backend test`) | 49 | 49 | 0 | 0 |
+| Backend Automated Tests (`npm --prefix backend test`) | 54 | 54 | 0 | 0 |
 | Module 1 Browser Regression (`module1.browser.test.js`) | 11 | 11 | 0 | 0 |
 | Module 2 Browser Regression (`browser.test.js`) | 9 | 9 | 0 | 0 |
 | Module 3 Browser Integration (`module3.browser.test.js`) | 10 | 10 | 0 | 0 |
 | Module 4 Browser Integration (`module4.browser.test.js`) | 11 | 11 | 0 | 0 |
+| Module 5 Browser & Cross-Account E2E (`module5.browser.test.js`) | 12 | 12 | 0 | 0 |
 | Frontend Production Build (`npm --prefix frontend run build`) | 1 | 1 | 0 | 0 |
 
 ---
 
-## Backend Automated Tests (`cineview_test`) — 49/49 Passed
+## Backend Automated Tests (`cineview_test`) — 54/54 Passed
 
 - **Module 1 Regression (21/21 Passed):** Health check, registration, bcrypt hash, duplicate/invalid/short/mismatched/>72-byte password rejections, role escalation prevention, login, generic 401s, `/api/auth/me`, logout cookie clearing, RBAC 401/403, CSRF (`X-Requested-With` & invalid `Origin` 403), and login rate limiting (429).
 - **Module 2 Movie & Genre APIs (11/11 Passed):** Idempotent `seedMovies`, `GET /api/movies`, `GET /api/movies/featured`, title search, genre filter, status filter, invalid status `400`, `GET /api/movies/:id`, invalid/unknown movie IDs (`400`/`404`), and `GET /api/genres`.
@@ -36,10 +37,16 @@
   4. Expired reservations automatically release seats for other users
   5. Max 6 seats limit enforced on reservation creation and seat addition (`400`)
   6. Nonexistent showtime returns `404`
+- **Module 5 Checkout, Simulated Payment & Booking Confirmation APIs (5/5 Passed):**
+  1. Unauthenticated requests to `/api/checkout/:showtimeId`, `/api/payments/simulate`, and `/api/bookings/:ref` return `401`
+  2. Card validation rejects unsupported/invalid cards (`400`); declined card (`4000000000000002`) returns `402`, logs failed payment without sensitive fields, and preserves active reservation
+  3. Successful card (`4242424242424242`) creates 1 confirmed booking (`CV-XXXXXX`), ignores tampered client totals, enforces idempotency on retries (`200`), keeps seats permanently `booked` after reservation expiry (`409` on conflict), and enforces owner-only booking retrieval (`403`)
+  4. JazzCash (`03000000002` decline -> `03000000001` retry success) and Easypaisa (`03000000001` success) work deterministically with `123456` verification code
+  5. Expired reservation rejects payment (`410`) and releases seats; concurrent `Promise.all` payment submissions create exactly 1 booking
 
 ---
 
-## Browser Integration & Regression Tests (Puppeteer / Chromium) — 41/41 Passed
+## Browser Integration & Regression Tests (Puppeteer / Chromium) — 53/53 Passed
 
 - **Module 1 Browser Regression (11/11 Passed):** Homepage load, Login/Signup form fields, guest `/booking` redirect to `/login?redirect=%2Fbooking`, signup redirect, refresh persistence, logout, login redirect restoration, external redirect rejection, mobile `375px` overflow check, and zero console/page errors.
 - **Module 2 Browser Regression (9/9 Passed):** Homepage sections & local image loading, carousel controls, trailer modal, Find Movies search & clear filters, `/movies` catalogue & empty state, `Book Tickets` flow through auth redirect, profile dropdown & logout, mobile `375px` layout, and zero console/page errors.
@@ -66,3 +73,16 @@
   9. Checkout page displays authoritative reservation summary (`05_checkout_m4.png`)
   10. Mobile `375px` seat selection layout has no horizontal overflow (`07_mobile_seat_selection_m4.png`)
   11. Zero unexpected browser console or page errors
+- **Module 5 Browser & Cross-Account E2E (`module5.browser.test.js`) (12/12 Passed):**
+  1. Timer continues seamlessly from Seat Selection to Checkout without resetting (`M5-01`)
+  2. Checkout renders Card, JazzCash, and Easypaisa tabs with zero convenience fees (`01_checkout_card_m5.png`)
+  3. Switching payment methods preserves the countdown (`02_checkout_jazzcash_m5.png`, `03_checkout_easypaisa_m5.png`)
+  4. Declined payment shows error banner, preserves reservation, and continues countdown (`04_payment_failed_m5.png`)
+  5. Successful payment redirects to `/booking-confirmation/CV-XXXXXX` without QR/Calendar placeholders (`05_booking_confirmation_m5.png`)
+  6. Copy booking reference button displays `"Booking reference copied!"`
+  7. Refreshing Booking Confirmation preserves booking reference from backend
+  8. Unauthorized user (Account B) cannot access Account A's booking confirmation
+  9. Cross-account synchronization: Account B saw seats `locked` before payment and `booked` after Account A's payment (`06_cross_account_booked_sync_m5.png`)
+  10. Expired/unavailable checkout renders clean error & recovery state (`07_checkout_expired_m5.png`)
+  11. Mobile `375px` Booking Confirmation layout has no horizontal overflow (`08_mobile_checkout_m5.png`)
+  12. Zero unexpected browser console or page errors

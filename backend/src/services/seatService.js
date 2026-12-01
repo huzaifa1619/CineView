@@ -56,6 +56,7 @@ async function getHallSeatsWithAvailability(showtimeId, currentUserId = null) {
        sc.slug       AS category_slug,
        sc.color_hex  AS category_color,
        ssp.price,
+       bs.id             AS booked_seat_id,
        rs.reservation_id AS res_id,
        sr.user_id        AS res_user_id,
        sr.status         AS res_status
@@ -63,6 +64,8 @@ async function getHallSeatsWithAvailability(showtimeId, currentUserId = null) {
      JOIN seat_categories sc       ON sc.id  = hs.category_id
      LEFT JOIN showtime_seat_prices ssp
        ON ssp.showtime_id = $1 AND ssp.category_id = hs.category_id
+     LEFT JOIN booking_seats bs
+       ON bs.seat_id = hs.id AND bs.showtime_id = $1
      LEFT JOIN reservation_seats rs
        ON rs.seat_id = hs.id AND rs.showtime_id = $1
      LEFT JOIN seat_reservations sr
@@ -84,7 +87,9 @@ async function getHallSeatsWithAvailability(showtimeId, currentUserId = null) {
 
   const seats = seatsRes.rows.map((row) => {
     let status = 'available';
-    if (row.res_id && row.res_status) {
+    if (row.booked_seat_id) {
+      status = 'booked';
+    } else if (row.res_id && row.res_status) {
       if (row.res_status === 'confirmed') {
         status = 'booked';
       } else if (row.res_user_id === currentUserId) {
