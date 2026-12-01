@@ -118,7 +118,11 @@ async function runTests() {
     );
     await loginBtn.asElement().click();
     await sleep(1500);
-    const onBooking = await page.evaluate(() => document.body.textContent.includes('Ready to Book'));
+    const onBooking = await page.evaluate(
+      () =>
+        document.body.textContent.includes('Select Seats') ||
+        document.body.textContent.includes('Showtime Unavailable')
+    );
     results.push({ test: 'M1-08 Login restores intended destination /booking', pass: page.url().includes('/booking') && onBooking });
 
     // 9. External redirect rejected (stays on localhost)

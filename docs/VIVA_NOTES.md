@@ -145,3 +145,30 @@ A: SHA-256 is fast — an attacker can compute billions of hashes per second. bc
 | `GET` | `/api/cinemas?city=...` | None | Active cinemas filtered by city |
 | `GET` | `/api/showtimes?movieId=&cinemaId=&date=` | None | Active future showtimes for movie, cinema, and PKT date |
 | `GET` | `/api/showtimes/:id` | None | Authoritative showtime details & PKR price (`400`/`404`/`410`) |
+
+---
+
+## Module 4 — Interactive Seat Selection & Reservation System
+
+### Key Concepts
+1. **Database-Driven Seat Layout (`hall_seats` & `seat_categories`):**
+   - Seats are never hardcoded in React. Each hall's layout (`row_label`, `seat_number`, `grid_row`, `grid_col`, `category_id`) is stored in PostgreSQL and served dynamically by `GET /api/showtimes/:id/seats`.
+2. **Double-Booking Prevention (Row-Level Locking + Unique Constraint):**
+   - `reservationService.js` wraps seat reservation in a PostgreSQL transaction (`BEGIN` ... `COMMIT`) using `SELECT ... FROM hall_seats WHERE ... FOR UPDATE` to serialize concurrent attempts on the same seats.
+   - `reservation_seats` also enforces `UNIQUE (showtime_id, seat_id)` at the database level so two active reservations can never hold the same seat for the same showtime.
+3. **5-Minute Server-Side Hold (`expires_at TIMESTAMPTZ`):**
+   - Expiry is computed and stored on the server (`NOW() + 5 minutes`), never trusted from the client. Stale holds are expired automatically via `WITH expired AS (...) DELETE FROM reservation_seats ...`, releasing seats for other users.
+4. **Authoritative Pricing:**
+   - Showtime cards no longer display ticket prices before seat selection. Prices come strictly from `showtime_seat_prices` (`Standard` PKR 1,000, `Premium` PKR 1,500, `VIP` PKR 2,000) and are computed server-side at lock time into `reservation_seats.price_paid`.
+5. **Live Availability Polling:**
+   - `SeatSelectionPage` polls `GET /api/showtimes/:id/seats` every 5 seconds and refreshes on tab `visibilitychange`.
+
+### Module 4 API Endpoints
+| Method | Path | Auth | Description |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/showtimes/:id/seats` | Required | Hall seat layout, category prices, and live availability |
+| `POST` | `/api/reservations` | Required | Create 5-min seat hold (max 6 seats, `409` on conflict) |
+| `GET` | `/api/reservations/:id` | Required | Authoritative reservation summary (`403` if not owner) |
+| `PATCH` | `/api/reservations/:id/seats/add` | Required | Add seats to an active hold (max 6 total) |
+| `DELETE` | `/api/reservations/:id/seats/:seatId` | Required | Remove a seat (cancels hold if 0 remain) |
+| `DELETE` | `/api/reservations/:id` | Required | Cancel reservation and release all held seats |

@@ -156,7 +156,7 @@ async function runTests() {
     await createBtn.asElement().click();
     await sleep(1500);
     const bookingHasSelectedMovie = await page.evaluate(
-      () => document.body.textContent.includes('Selected Showtime') && document.body.textContent.includes('Seat Selection Ready')
+      () => document.body.textContent.includes('Booking Summary') && document.body.textContent.includes('Standard')
     );
     results.push({
       test: 'Book Tickets preserves showtime through auth redirect',

@@ -114,3 +114,13 @@ Overlap Prevention: `excl_showtimes_no_hall_overlap` (`EXCLUDE USING gist (hall_
 - **`bookings`**: `id`, `booking_reference` (UNIQUE), `user_id` (FK → `users.id`), `showtime_id` (FK → `showtimes.id`), `total_amount` (`NUMERIC(10,2)`), `status` (`pending`, `confirmed`, `cancelled`), `created_at`, `updated_at`
 - **`booking_seats`**: `id`, `booking_id` (FK → `bookings.id`), `showtime_id` (FK → `showtimes.id`), `seat_id` (FK → `seats.id`), `price` (`NUMERIC(10,2)`), `is_active` (`BOOLEAN DEFAULT TRUE`) — partial unique index on `(showtime_id, seat_id) WHERE is_active = TRUE` prevents double-booking while preserving cancelled booking history
 - **`payments`**: `id`, `booking_id` (FK → `bookings.id`), `amount` (`NUMERIC(10,2)`), `currency`, `payment_method`, `transaction_ref` (UNIQUE), `status` (`pending`, `succeeded`, `failed`, `refunded`), `paid_at`
+
+---
+
+## Module 4 Tables (Migration `005_create_seat_selection.sql`)
+
+- **`seat_categories`**: `id`, `name`, `slug` (UNIQUE), `color_hex`, `display_order`, `created_at`
+- **`hall_seats`**: `id`, `hall_id` (FK → `cinema_halls.id`), `category_id` (FK → `seat_categories.id`), `row_label`, `seat_number`, `grid_row`, `grid_col`, `is_aisle`, `is_active`, `created_at`, `UNIQUE (hall_id, row_label, seat_number)`
+- **`showtime_seat_prices`**: `id`, `showtime_id` (FK → `showtimes.id`), `category_id` (FK → `seat_categories.id`), `price` (`NUMERIC(10,2)`), `UNIQUE (showtime_id, category_id)`
+- **`seat_reservations`**: `id`, `user_id` (FK → `users.id`), `showtime_id` (FK → `showtimes.id`), `status` (`active`, `expired`, `cancelled`, `confirmed`), `expires_at` (`TIMESTAMPTZ`), `created_at`, `updated_at`
+- **`reservation_seats`**: `id`, `reservation_id` (FK → `seat_reservations.id`), `seat_id` (FK → `hall_seats.id`), `showtime_id` (FK → `showtimes.id`), `price_paid` (`NUMERIC(10,2)`), `created_at`, `UNIQUE (showtime_id, seat_id)`

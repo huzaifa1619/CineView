@@ -168,13 +168,13 @@ async function runTests() {
     const placeholderOk = await page.evaluate(() => {
       const txt = document.body.textContent || '';
       return (
-        txt.includes('Selected Showtime') &&
-        txt.includes('PKR') &&
-        txt.includes('Seat Selection Ready')
+        txt.includes('Booking Summary') &&
+        txt.includes('Standard') &&
+        txt.includes('PKR')
       );
     });
     results.push({
-      test: 'M3-06 Auth restores /booking?showtimeId=... with server-side details & PKR price',
+      test: 'M3-06 Auth restores /booking?showtimeId=... with seat layout & category PKR prices',
       pass: page.url().includes('/booking?showtimeId=') && placeholderOk,
     });
 

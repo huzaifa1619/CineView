@@ -1,18 +1,19 @@
-# Test Report — CineView (Modules 1, 2 & 3)
+# Test Report — CineView (Modules 1, 2, 3 & 4)
 
 ## Summary
 
 | Category | Executed | Passed | Failed | Unexecuted |
 | :--- | :---: | :---: | :---: | :---: |
-| Backend Automated Tests (`npm --prefix backend test`) | 43 | 43 | 0 | 0 |
+| Backend Automated Tests (`npm --prefix backend test`) | 49 | 49 | 0 | 0 |
 | Module 1 Browser Regression (`module1.browser.test.js`) | 11 | 11 | 0 | 0 |
 | Module 2 Browser Regression (`browser.test.js`) | 9 | 9 | 0 | 0 |
 | Module 3 Browser Integration (`module3.browser.test.js`) | 10 | 10 | 0 | 0 |
+| Module 4 Browser Integration (`module4.browser.test.js`) | 11 | 11 | 0 | 0 |
 | Frontend Production Build (`npm --prefix frontend run build`) | 1 | 1 | 0 | 0 |
 
 ---
 
-## Backend Automated Tests (`cineview_test`) — 43/43 Passed
+## Backend Automated Tests (`cineview_test`) — 49/49 Passed
 
 - **Module 1 Regression (21/21 Passed):** Health check, registration, bcrypt hash, duplicate/invalid/short/mismatched/>72-byte password rejections, role escalation prevention, login, generic 401s, `/api/auth/me`, logout cookie clearing, RBAC 401/403, CSRF (`X-Requested-With` & invalid `Origin` 403), and login rate limiting (429).
 - **Module 2 Movie & Genre APIs (11/11 Passed):** Idempotent `seedMovies`, `GET /api/movies`, `GET /api/movies/featured`, title search, genre filter, status filter, invalid status `400`, `GET /api/movies/:id`, invalid/unknown movie IDs (`400`/`404`), and `GET /api/genres`.
@@ -28,10 +29,17 @@
   9. `GET /api/showtimes` excludes expired (`410` on detail) and inactive (`404` on detail) showtimes
   10. `GET /api/showtimes/:id` returns authoritative server-side PKR ticket price and rejects invalid/unknown IDs
   11. PostgreSQL `excl_showtimes_no_hall_overlap` constraint rejects overlapping showtimes in the same hall (`23P01`)
+- **Module 4 Seat Selection & Reservation APIs (6/6 Passed):**
+  1. Unauthenticated requests to `/api/showtimes/:id/seats` and `/api/reservations` return `401`
+  2. `GET /api/showtimes/:id/seats` returns DB-driven seat layout and category prices (`Standard`, `Premium`, `VIP`)
+  3. `POST /api/reservations` creates 5-minute server-side hold with server-computed prices (ignores client price manipulation), prevents double-booking (`409`), enforces owner-only access (`403`), and releases seats on `DELETE`
+  4. Expired reservations automatically release seats for other users
+  5. Max 6 seats limit enforced on reservation creation and seat addition (`400`)
+  6. Nonexistent showtime returns `404`
 
 ---
 
-## Browser Integration & Regression Tests (Puppeteer / Chromium) — 30/30 Passed
+## Browser Integration & Regression Tests (Puppeteer / Chromium) — 41/41 Passed
 
 - **Module 1 Browser Regression (11/11 Passed):** Homepage load, Login/Signup form fields, guest `/booking` redirect to `/login?redirect=%2Fbooking`, signup redirect, refresh persistence, logout, login redirect restoration, external redirect rejection, mobile `375px` overflow check, and zero console/page errors.
 - **Module 2 Browser Regression (9/9 Passed):** Homepage sections & local image loading, carousel controls, trailer modal, Find Movies search & clear filters, `/movies` catalogue & empty state, `Book Tickets` flow through auth redirect, profile dropdown & logout, mobile `375px` layout, and zero console/page errors.
@@ -46,3 +54,15 @@
   8. Coming Soon movie details renders info and prevents ticket booking (`03_coming_soon_m3.png`)
   9. Mobile `375px` Movie Details layout has no horizontal overflow (`05_mobile_m3.png`)
   10. Zero unexpected browser console or page errors
+- **Module 4 Browser Integration (11/11 Passed):**
+  1. Showtime cards do not display PKR prices before seat selection (`08_updated_showtimes_m4.png`)
+  2. Seat selection page loads with DB seat map, category legend, and Booking Summary (`01_seat_selection_m4.png`)
+  3. Clicking available seats selects them and locks them on the server (`02_seats_selected_m4.png`, `03_seat_legend_m4.png`)
+  4. Clicking a selected seat deselects it and updates the reservation
+  5. Booking Summary updates with selected seats and PKR total (`04_booking_summary_m4.png`)
+  6. `Continue to Payment` stays disabled at 0 seats and enables after selection
+  7. Server-driven 5-minute countdown appears and ticks down
+  8. Page refresh preserves active seat reservation and timer (`06_refreshed_seat_selection_m4.png`)
+  9. Checkout page displays authoritative reservation summary (`05_checkout_m4.png`)
+  10. Mobile `375px` seat selection layout has no horizontal overflow (`07_mobile_seat_selection_m4.png`)
+  11. Zero unexpected browser console or page errors

@@ -10,6 +10,7 @@
     "migrate": "node src/scripts/migrate.js",
     "seed": "node src/scripts/seedMovies.js",
     "seed:showtimes": "node src/scripts/seedShowtimes.js",
+    "seed:seats": "node src/scripts/seedSeats.js",
     "create-admin": "node src/scripts/createAdmin.js",
     "test": "node --test tests/*.test.js"
   },

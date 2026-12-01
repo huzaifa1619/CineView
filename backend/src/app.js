@@ -14,6 +14,9 @@ const genreRoutes = require('./routes/genreRoutes');
 const locationRoutes = require('./routes/locationRoutes');
 const cinemaRoutes = require('./routes/cinemaRoutes');
 const showtimeRoutes = require('./routes/showtimeRoutes');
+const seatRoutes = require('./routes/seatRoutes');
+const reservationRoutes = require('./routes/reservationRoutes');
+const requireAuth = require('./middleware/authMiddleware');
 
 const app = express();
 
@@ -36,6 +39,8 @@ app.use('/api/genres', genreRoutes);
 app.use('/api/locations', locationRoutes);
 app.use('/api/cinemas', cinemaRoutes);
 app.use('/api/showtimes', showtimeRoutes);
+app.use('/api/showtimes', seatRoutes);
+app.use('/api/reservations', requireAuth, reservationRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

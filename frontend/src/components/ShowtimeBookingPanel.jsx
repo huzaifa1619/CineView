@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, Calendar, ChevronDown, Clock, MapPin } from 'lucide-react';
 import { fetchLocations, fetchCinemas, fetchShowtimes } from '../services/showtimeService';
 import {
-  formatPkr,
   formatReleaseDate,
   formatShowtimeTime,
   getPakistan7DayRange,
@@ -411,10 +410,10 @@ export default function ShowtimeBookingPanel({ movie, onContinue }) {
                     {st.hallName}
                   </span>
                   <span
-                    className="block text-xs font-semibold mt-1"
-                    style={{ color: active ? '#FF4D58' : '#E5E5E5' }}
+                    className="block text-[11px] font-medium mt-0.5 truncate"
+                    style={{ color: '#A3A3A3' }}
                   >
-                    {formatPkr(st.basePrice)}
+                    {st.hallType}
                   </span>
                 </button>
               );
@@ -430,8 +429,7 @@ export default function ShowtimeBookingPanel({ movie, onContinue }) {
             <span>
               Selected:{' '}
               <strong className="text-white">{formatShowtimeTime(selectedShowtime.startTime)}</strong>{' '}
-              &bull; {selectedShowtime.hallName} &bull;{' '}
-              <strong className="text-white">{formatPkr(selectedShowtime.basePrice)}</strong>
+              &bull; {selectedShowtime.hallName} &bull; {selectedShowtime.hallType}
             </span>
           ) : (
             <span>Select a location, cinema, date, and showtime to continue.</span>

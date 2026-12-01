@@ -115,7 +115,7 @@ Follow the interactive prompts. Admin role cannot be assigned through the public
 # Backend automated tests (uses cineview_test DB, no development data touched)
 npm --prefix backend test
 
-# Browser E2E regression & integration tests (Modules 1, 2 & 3)
+# Browser E2E regression & integration tests (Modules 1, 2, 3 & 4)
 node frontend/tests/run-browser-e2e.js
 ```
 
@@ -129,6 +129,9 @@ npm --prefix backend run seed
 
 # Seed cinemas, halls, and 7-day showtimes (idempotent)
 npm --prefix backend run seed:showtimes
+
+# Seed seat categories, hall seats, and showtime category prices (idempotent)
+npm --prefix backend run seed:seats
 
 # Refresh future demonstration showtimes without deleting users or existing bookings
 node backend/src/scripts/seedShowtimes.js --refresh

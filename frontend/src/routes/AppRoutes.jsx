@@ -4,7 +4,8 @@ import MoviesPage from '../pages/MoviesPage';
 import MovieDetailsPage from '../pages/MovieDetailsPage';
 import LoginPage from '../pages/LoginPage';
 import SignupPage from '../pages/SignupPage';
-import BookingDemoPage from '../pages/BookingDemoPage';
+import SeatSelectionPage from '../pages/SeatSelectionPage';
+import CheckoutPage from '../pages/CheckoutPage';
 import ProtectedRoute from '../components/ProtectedRoute';
 
 export default function AppRoutes() {
@@ -17,12 +18,20 @@ export default function AppRoutes() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/signup" element={<SignupPage />} />
 
-      {/* Protected routes — booking demo (preserves ?movieId=) */}
+      {/* Protected booking & checkout routes */}
       <Route
         path="/booking"
         element={
           <ProtectedRoute>
-            <BookingDemoPage />
+            <SeatSelectionPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/checkout"
+        element={
+          <ProtectedRoute>
+            <CheckoutPage />
           </ProtectedRoute>
         }
       />

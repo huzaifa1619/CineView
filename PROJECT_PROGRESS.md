@@ -1,6 +1,6 @@
 # Project Progress — CineView
 
-## Current Status: Module 3 Complete (Approved)
+## Current Status: Module 4 Complete (Approved)
 
 **Last Updated:** 2026-12-01
 
@@ -31,18 +31,32 @@
 - **Frontend:**
   - `MovieDetailsPage` (`/movies/:id`) with breadcrumb, cinematic backdrop, poster, metadata (`Director`, `Cast`, `Language`, `Release Date`, `Age Rating`), genres, `TrailerModal`, and Coming Soon booking restriction.
   - `ShowtimeBookingPanel` with 4-step flow (Location -> Cinema -> 7-day PKT Date -> Showtime) and dependent selection resets.
-  - `BookingDemoPage` (`/booking?showtimeId=...`) fetching and displaying authoritative showtime details and PKR price from the backend after authentication.
+
+### Module 4 — Interactive Seat Selection & Reservation System
+- **Module 3 Pricing Loophole Fixed:** Removed PKR ticket prices from showtime cards and pre-seat selection summaries in `ShowtimeBookingPanel.jsx`. Ticket prices now depend on the chosen seat category.
+- **Database:**
+  - `005_create_seat_selection.sql`: Added `seat_categories`, `hall_seats`, `showtime_seat_prices`, `seat_reservations` (5-minute `expires_at` server TTL), and `reservation_seats` with `UNIQUE (showtime_id, seat_id)` to prevent double-booking at the database level.
+  - Added idempotent `backend/src/scripts/seedSeats.js` seeding 3 categories (`Standard` PKR 1,000, `Premium` PKR 1,500, `VIP` PKR 2,000), `1,062` seats across 11 halls, and category pricing for all 308 showtimes.
+- **Backend APIs:**
+  - `GET /api/showtimes/:id/seats` — DB-driven seat layout, category prices, and live availability (`available`, `booked`, `locked`, `mine`) + active reservation metadata.
+  - `POST /api/reservations` — Atomic transaction with PostgreSQL `SELECT ... FOR UPDATE` row-level locking, 5-minute server-side expiry, max 6 seats limit, and server-computed prices.
+  - `GET /api/reservations/:id` — Authoritative reservation summary (owner-only `403`).
+  - `PATCH /api/reservations/:id/seats/add` and `DELETE /api/reservations/:id/seats/:seatId` — Add/remove seats within active hold (auto-cancels if 0 seats remain).
+  - `DELETE /api/reservations/:id` — Cancel hold and release seats immediately.
+- **Frontend:**
+  - `SeatSelectionPage` (`/booking?showtimeId=...`), `SeatMap` (semi-3D cushioned SVG cinema chairs with armrests, curved silver-white illuminated `SCREEN`, centered symmetrical aisles with floor markers, and hover category/price pill), `SeatLegend` (horizontal legend below the auditorium), `BookingSummaryPanel` (sticky on desktop with single countdown), `ReservationCountdown`, and `CheckoutPage` (`/checkout?reservationId=...`).
+  - 5-second availability polling + visibility-change refresh, page-refresh persistence, 3-step booking progress indicator, and clearly labeled `3D Seat View (Coming Soon)` placeholder.
 
 ---
 
 ## Known Limitations
 
 - Stateless JWT tokens cannot be revoked before expiry (1-day expiry mitigates this); revocation list planned in Module 6.
-- Interactive seat map, seat locking, and simulated payments are deferred to Modules 4 and 5 (`/booking` currently displays the protected seat-selection placeholder).
+- Payment processing and e-ticket generation are deferred to Module 5 (`/checkout` displays the authoritative reservation summary with a Module 5 payment placeholder button).
 - Cinema schedules and movie listings are demonstration data; Admin CRUD management is planned for Module 7.
 
 ---
 
-## Upcoming: Module 4
+## Upcoming: Module 5
 
-- Interactive Seat Selection (`seats` table with 3D coordinates, seat grid UI, and server-side seat availability checks).
+- Ticket Booking Confirmation & Simulated Payment Processing (`/checkout` payment flow, `bookings`, `booking_seats`, `payments`).
