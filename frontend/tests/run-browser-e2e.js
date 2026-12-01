@@ -70,9 +70,12 @@ async function main() {
     const m3Code = await runScript('frontend/tests/module3.browser.test.js');
     const m4Code = await runScript('frontend/tests/module4.browser.test.js');
     const m5Code = await runScript('frontend/tests/module5.browser.test.js');
+    const m6Code = await runScript('frontend/tests/module6.browser.test.js');
 
     process.exitCode =
-      m1Code === 0 && m2Code === 0 && m3Code === 0 && m4Code === 0 && m5Code === 0 ? 0 : 1;
+      m1Code === 0 && m2Code === 0 && m3Code === 0 && m4Code === 0 && m5Code === 0 && m6Code === 0
+        ? 0
+        : 1;
   } finally {
     for (const child of children) {
       if (child && !child.killed) {

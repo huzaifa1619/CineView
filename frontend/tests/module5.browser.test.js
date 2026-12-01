@@ -286,7 +286,6 @@ async function runTests() {
         ref: refEl ? refEl.textContent.trim() : null,
         hasPaymentOk: txt.includes('Payment Successful'),
         noDevTerms:
-          !txt.includes('Download Ticket') &&
           !txt.includes('Add to Calendar') &&
           !txt.includes('Module 6') &&
           !txt.includes('QR') &&

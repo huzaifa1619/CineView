@@ -1,20 +1,21 @@
-# Test Report — CineView (Modules 1–5)
+# Test Report — CineView (Modules 1–6)
 
 ## Summary
 
 | Category | Executed | Passed | Failed | Unexecuted |
 | :--- | :---: | :---: | :---: | :---: |
-| Backend Automated Tests (`npm --prefix backend test`) | 54 | 54 | 0 | 0 |
+| Backend Automated Tests (`npm --prefix backend test`) | 57 | 57 | 0 | 0 |
 | Module 1 Browser Regression (`module1.browser.test.js`) | 11 | 11 | 0 | 0 |
 | Module 2 Browser Regression (`browser.test.js`) | 9 | 9 | 0 | 0 |
 | Module 3 Browser Integration (`module3.browser.test.js`) | 10 | 10 | 0 | 0 |
 | Module 4 Browser Integration (`module4.browser.test.js`) | 11 | 11 | 0 | 0 |
-| Module 5 Browser & Cross-Account E2E (`module5.browser.test.js`) | 12 | 12 | 0 | 0 |
+| Module 5 Browser & Cross-Account E2E (`module5.browser.test.js`) | 13 | 13 | 0 | 0 |
+| Module 6 Browser E2E & QR/PDF (`module6.browser.test.js`) | 13 | 13 | 0 | 0 |
 | Frontend Production Build (`npm --prefix frontend run build`) | 1 | 1 | 0 | 0 |
 
 ---
 
-## Backend Automated Tests (`cineview_test`) — 54/54 Passed
+## Backend Automated Tests (`cineview_test`) — 57/57 Passed
 
 - **Module 1 Regression (21/21 Passed):** Health check, registration, bcrypt hash, duplicate/invalid/short/mismatched/>72-byte password rejections, role escalation prevention, login, generic 401s, `/api/auth/me`, logout cookie clearing, RBAC 401/403, CSRF (`X-Requested-With` & invalid `Origin` 403), and login rate limiting (429).
 - **Module 2 Movie & Genre APIs (11/11 Passed):** Idempotent `seedMovies`, `GET /api/movies`, `GET /api/movies/featured`, title search, genre filter, status filter, invalid status `400`, `GET /api/movies/:id`, invalid/unknown movie IDs (`400`/`404`), and `GET /api/genres`.
@@ -43,10 +44,13 @@
   3. Successful card (`4242424242424242`) creates 1 confirmed booking (`CV-XXXXXX`), ignores tampered client totals, enforces idempotency on retries (`200`), keeps seats permanently `booked` after reservation expiry (`409` on conflict), and enforces owner-only booking retrieval (`403`)
   4. JazzCash (`03000000002` decline -> `03000000001` retry success) and Easypaisa (`03000000001` success) work deterministically with `123456` verification code
   5. Expired reservation rejects payment (`410`) and releases seats; concurrent `Promise.all` payment submissions create exactly 1 booking
+- **Module 6 Digital Tickets, QR Verification, PDF & Booking History APIs (2 suites, covering all checks):**
+  1. Booking history returns only the authenticated user's bookings with accurate `upcoming`/`past`/`all` counts; digital ticket retrieval returns persistent cryptographic `ticket_token`, QR DataURL, and rejects unauthorized (`403`), invalid (`400`), or missing (`404`) references; public QR verification returns `valid`/`expired` without PII and rejects malformed/unknown tokens; PDF download returns valid `%PDF-` binary for owner and `403` for non-owners
+  2. Failed payment attempts cannot produce bookings or tickets
 
 ---
 
-## Browser Integration & Regression Tests (Puppeteer / Chromium) — 53/53 Passed
+## Browser Integration & Regression Tests (Puppeteer / Chromium) — 67/67 Passed
 
 - **Module 1 Browser Regression (11/11 Passed):** Homepage load, Login/Signup form fields, guest `/booking` redirect to `/login?redirect=%2Fbooking`, signup redirect, refresh persistence, logout, login redirect restoration, external redirect rejection, mobile `375px` overflow check, and zero console/page errors.
 - **Module 2 Browser Regression (9/9 Passed):** Homepage sections & local image loading, carousel controls, trailer modal, Find Movies search & clear filters, `/movies` catalogue & empty state, `Book Tickets` flow through auth redirect, profile dropdown & logout, mobile `375px` layout, and zero console/page errors.
@@ -85,4 +89,17 @@
   9. Cross-account synchronization: Account B saw seats `locked` before payment and `booked` after Account A's payment (`06_cross_account_booked_sync_m5.png`)
   10. Expired/unavailable checkout renders clean error & recovery state (`07_checkout_expired_m5.png`)
   11. Mobile `375px` Booking Confirmation layout has no horizontal overflow (`08_mobile_checkout_m5.png`)
+  12. Zero unexpected browser console or page errors
+- **Module 6 Browser E2E & QR/PDF Verification (`module6.browser.test.js`) (12/12 Passed):**
+  1. Booking Confirmation integrates `View Ticket`, `Download Ticket`, and `My Bookings` (`09_updated_booking_confirmation_m6.png`)
+  2. Digital Ticket renders dynamic details and decodable QR verification URL (`04_digital_ticket_m6.png`)
+  3. Refreshing Digital Ticket preserves ticket without errors
+  4. Download Ticket generates valid `%PDF-` file (`CineView-CV-XXXXXX.pdf`) (`05_downloadable_pdf_ticket_m6.png`)
+  5. Public QR verification shows `Valid Ticket` without customer PII (`06_ticket_verification_valid_m6.png`)
+  6. Nonexistent QR token renders `Invalid Ticket` (`07_ticket_verification_invalid_m6.png`)
+  7. Past screening QR token renders `Expired Ticket` (`08_ticket_verification_expired_m6.png`)
+  8. `My Bookings` accessible via profile dropdown with accurate `Upcoming`/`Past`/`All Bookings` counts (`01_my_bookings_upcoming_m6.png`, `02_my_bookings_past_m6.png`)
+  9. Empty state renders cleanly with `Browse Movies` CTA (`03_my_bookings_empty_m6.png`)
+  10. Cross-account access to another user's ticket is rejected (`403`)
+  11. Mobile `375px` Digital Ticket layout has no horizontal overflow (`10_mobile_ticket_m6.png`)
   12. Zero unexpected browser console or page errors

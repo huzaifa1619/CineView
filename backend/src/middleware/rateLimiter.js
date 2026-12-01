@@ -11,6 +11,18 @@ const loginLimiter = rateLimit({
   },
 });
 
+const verifyTicketLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: 'Too many ticket verification requests. Please try again later.',
+  },
+});
+
 module.exports = {
   loginLimiter,
+  verifyTicketLimiter,
 };

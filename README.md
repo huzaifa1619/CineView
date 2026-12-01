@@ -61,6 +61,7 @@ Edit `backend/.env`:
 PORT=5000
 NODE_ENV=development
 CLIENT_URL=http://localhost:5173
+PUBLIC_APP_URL=http://localhost:5173
 DB_HOST=127.0.0.1
 DB_PORT=5432
 DB_NAME=cineview

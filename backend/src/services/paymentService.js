@@ -20,6 +20,10 @@ function generateTransactionRef() {
   return `TXN-${Date.now().toString(36).toUpperCase()}-${rand}`;
 }
 
+function generateTicketToken() {
+  return crypto.randomBytes(24).toString('hex');
+}
+
 /**
  * Validates simulated payment inputs and returns deterministic outcome.
  * Never logs or persists sensitive card/wallet credentials.
@@ -366,14 +370,15 @@ async function simulatePayment({ userId, reservationId, paymentMethod, idempoten
 
     // 9. Successful simulated payment: create booking + booking_seats + payment + finalize reservation
     let bookingRow = null;
+    const ticketToken = generateTicketToken();
     for (let attempt = 0; attempt < 5; attempt++) {
       const ref = generateBookingReference();
       try {
         const bIns = await client.query(
-          `INSERT INTO bookings (booking_reference, user_id, showtime_id, reservation_id, total_amount, booking_status)
-           VALUES ($1, $2, $3, $4, $5, 'confirmed')
+          `INSERT INTO bookings (booking_reference, user_id, showtime_id, reservation_id, total_amount, booking_status, ticket_token)
+           VALUES ($1, $2, $3, $4, $5, 'confirmed', $6)
            RETURNING id, booking_reference`,
-          [ref, userId, reservation.showtime_id, reservationId, totalAmount]
+          [ref, userId, reservation.showtime_id, reservationId, totalAmount, ticketToken]
         );
         bookingRow = bIns.rows[0];
         break;

@@ -19,6 +19,7 @@ const reservationRoutes = require('./routes/reservationRoutes');
 const checkoutRoutes = require('./routes/checkoutRoutes');
 const paymentRoutes = require('./routes/paymentRoutes');
 const bookingRoutes = require('./routes/bookingRoutes');
+const ticketRoutes = require('./routes/ticketRoutes');
 const requireAuth = require('./middleware/authMiddleware');
 
 const app = express();
@@ -47,6 +48,7 @@ app.use('/api/reservations', requireAuth, reservationRoutes);
 app.use('/api/checkout', requireAuth, checkoutRoutes);
 app.use('/api/payments', requireAuth, paymentRoutes);
 app.use('/api/bookings', requireAuth, bookingRoutes);
+app.use('/api/tickets', ticketRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

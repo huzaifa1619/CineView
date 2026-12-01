@@ -19,6 +19,7 @@ const env = {
   PORT: Number(process.env.PORT) || 5000,
   NODE_ENV: process.env.NODE_ENV || 'development',
   CLIENT_URL: process.env.CLIENT_URL || 'http://localhost:5173',
+  PUBLIC_APP_URL: (process.env.PUBLIC_APP_URL || process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/+$/, ''),
   DB_HOST: process.env.DB_HOST,
   DB_PORT: Number(process.env.DB_PORT) || 5432,
   DB_NAME: process.env.DB_NAME,

@@ -22,7 +22,7 @@
 | 3 | Movie Details and Showtimes | ✅ Complete |
 | 4 | Interactive Seat Selection & Reservation System | ✅ Complete |
 | 5 | Ticket Booking and Simulated Payment | ✅ Complete |
-| 6 | User Dashboard and Digital Tickets | Pending |
+| 6 | User Dashboard and Digital Tickets | ✅ Complete |
 | 7 | Admin Dashboard | Pending |
 | 8 | Integration Testing | Pending |
 | 9 | 3D Cinema Environment | Pending |

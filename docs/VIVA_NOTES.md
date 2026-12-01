@@ -193,3 +193,27 @@ A: SHA-256 is fast — an attacker can compute billions of hashes per second. bc
 | `GET` | `/api/checkout/:showtimeId` | Required | Active reservation checkout summary for showtime (`410` if expired/missing) |
 | `POST` | `/api/payments/simulate` | Required | Idempotent deterministic simulated payment (`201` created / `200` idempotent / `402` declined / `410` expired) |
 | `GET` | `/api/bookings/:bookingReference` | Required | Owner-only confirmed booking details (`400`/`403`/`404`) |
+
+---
+
+## Module 6 — Digital Tickets, QR Verification & Booking History
+
+### Key Concepts
+1. **Cryptographic Ticket Tokens (`ticket_token`):**
+   - Each confirmed booking receives a 48-character hex token (`crypto.randomBytes(24).toString('hex')`) stored in `bookings.ticket_token` with a `UNIQUE` index. It contains zero personal data or auth secrets, persists across refreshes and PDF downloads, and prevents guessing ticket URLs by booking reference.
+2. **Configurable QR Verification URL (`PUBLIC_APP_URL`):**
+   - QR codes encode `${PUBLIC_APP_URL}/verify-ticket/${ticketToken}` (configured in `backend/.env` for `http://localhost:5173` in local dev, `http://<LAN-IP>:5173` on LAN, or the production domain on deployment).
+3. **Read-Only Public Verification & Privacy:**
+   - `GET /api/tickets/verify/:token` is rate-limited (`verifyTicketLimiter`) and read-only. It returns `valid`, `expired` (when `start_time + duration_minutes <= NOW()`), `unavailable`, or `400`/`404` invalid, and never exposes customer names, emails, or payment amounts.
+4. **Booking History Classification:**
+   - `GET /api/bookings` computes screening end time (`s.start_time + m.duration_minutes * INTERVAL '1 minute'`) to classify bookings into `Upcoming` (nearest first) and `Past` (most recent first).
+5. **Server-Generated PDF Cinema Pass (`pdfkit` + `qrcode`):**
+   - `GET /api/bookings/:bookingReference/ticket/pdf` streams a landscape `[720, 320]` PDF (`CineView-CV-XXXXXX.pdf`) with the local movie poster, perforated QR stub, and the exact same verification QR code as the web ticket.
+
+### Module 6 API Endpoints
+| Method | Path | Auth | Description |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/bookings` | Required | Authenticated user's booking history + `upcoming`/`past`/`all` counts |
+| `GET` | `/api/bookings/:bookingReference/ticket` | Required | Owner-only digital ticket + QR DataURL (`403`/`404`) |
+| `GET` | `/api/bookings/:bookingReference/ticket/pdf` | Required | Owner-only downloadable landscape PDF ticket (`CineView-CV-XXXXXX.pdf`) |
+| `GET` | `/api/tickets/verify/:token` | Public (Rate-Limited) | Read-only QR verification (`valid`, `expired`, `unavailable`, `400`/`404`) |

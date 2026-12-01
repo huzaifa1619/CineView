@@ -1,6 +1,6 @@
 # Project Progress — CineView
 
-## Current Status: Module 5 Complete (Approved)
+## Current Status: Module 6 Complete (Approved)
 
 **Last Updated:** 2026-12-02
 
@@ -58,16 +58,27 @@
   - `CheckoutPage.jsx` (`/checkout` and `/checkout/:showtimeId`) with continuous server-driven `ReservationCountdown` (never resets across navigation, method switching, refresh, or failed payments), expandable `Test Payment Credentials` helper, real-time validation, and `1.2s` processing feedback.
   - `BookingConfirmationPage.jsx` (`/booking-confirmation/:bookingReference`) with dynamic poster/genres/showtime/seat breakdown, copyable `CV-XXXXXX` booking reference, payment status/method/transaction reference, and `Book Another Movie` / `Back to Home` navigation.
 
+### Module 6 — Digital Tickets, QR Verification & Booking History (Complete — Approved)
+- **Database:**
+  - `007_add_ticket_tokens.sql`: Added `ticket_token VARCHAR(64) NOT NULL` with unique index `idx_bookings_ticket_token` to `bookings`, securely backfilling any existing confirmed bookings.
+- **Backend APIs:**
+  - `GET /api/bookings` — authenticated user's booking history classified into `Upcoming`, `Past`, and `All Bookings` using `showtimes.start_time + movies.duration_minutes`, with dynamic counts and nearest/most-recent sorting.
+  - `GET /api/bookings/:bookingReference/ticket` — owner-only (`403`) digital ticket payload with `qrcode`-generated DataURL encoding `${PUBLIC_APP_URL}/verify-ticket/${ticketToken}`.
+  - `GET /api/bookings/:bookingReference/ticket/pdf` — owner-only (`403`) genuine landscape PDF pass (`CineView-CV-XXXXXX.pdf`) generated via `pdfkit` with embedded movie poster, perforated stub, and identical verification QR code.
+  - `GET /api/tickets/verify/:token` — public, read-only, rate-limited (`verifyTicketLimiter`) verification returning `valid`, `expired`, `unavailable`, or `400`/`404` invalid without exposing customer PII or payment details.
+- **Frontend:**
+  - `MyBookingsPage.jsx` (`/my-bookings`, accessible via profile dropdown), `DigitalTicketPage.jsx` (`/tickets/:bookingReference`, with `Download Ticket (PDF)`, `Share Ticket`, and `My Bookings`), `VerifyTicketPage.jsx` (`/verify-ticket/:token`, public), and `BookingConfirmationPage.jsx` integration (`View Ticket`, `Download Ticket`, `My Bookings`).
+
 ---
 
 ## Known Limitations
 
-- Stateless JWT tokens cannot be revoked before expiry (1-day expiry mitigates this); revocation list planned in Module 6.
-- Digital e-ticket downloads, QR codes, and user booking history belong to Module 6.
-- Cinema schedules and movie listings are demonstration data; Admin CRUD management is planned for Module 7.
+- Stateless JWT tokens cannot be revoked before expiry (1-day expiry mitigates this).
+- Staff check-in, admission marking, and admin CRUD management are deferred to Module 7.
+- Cinema schedules and movie listings are demonstration data.
 
 ---
 
-## Upcoming: Module 6
+## Upcoming: Module 7
 
-- User Dashboard, Booking History & Digital E-Tickets (QR codes, ticket download, and token revocation).
+- Admin Dashboard & Staff Management.

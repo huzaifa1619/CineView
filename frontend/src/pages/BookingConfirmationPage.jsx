@@ -9,7 +9,9 @@ import {
   Clock,
   Copy,
   CreditCard,
+  Download,
   Home,
+  Loader2,
   MapPin,
   ShieldCheck,
   Ticket,
@@ -20,6 +22,7 @@ import MovieImage from '../components/MovieImage';
 import { EasypaisaLogo, JazzCashLogo } from '../components/PaymentLogos';
 import cinemaBg from '../assets/cinema-bg.jpg';
 import { fetchBookingByReference } from '../services/paymentService';
+import { downloadTicketPdf } from '../services/ticketService';
 import { formatPkr, formatShowtimeDate, formatShowtimeTime } from '../utils/formatters';
 
 function formatHallLabel(showtime) {
@@ -44,6 +47,7 @@ export default function BookingConfirmationPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
+  const [downloading, setDownloading] = useState(false);
 
   const loadBooking = useCallback(async () => {
     setLoading(true);
@@ -114,7 +118,7 @@ export default function BookingConfirmationPage() {
         />
       </div>
 
-      <main className="relative z-10 flex-1 pt-24 pb-16">
+      <main className="relative z-10 flex-1 pt-28 sm:pt-32 pb-16">
         <div className="max-w-4xl mx-auto px-4 sm:px-6">
           {loading ? (
             <div className="h-96 rounded-2xl bg-white/5 border border-white/10 animate-pulse" />
@@ -365,22 +369,70 @@ export default function BookingConfirmationPage() {
                 </div>
               </section>
 
-              {/* Bottom Navigation Buttons */}
-              <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5">
-                <Link
-                  to="/movies"
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3 rounded-xl text-sm font-semibold border border-[#E50914]/45 bg-black/50 text-white hover:bg-white/10 transition-colors"
-                >
-                  <ArrowLeft size={16} />
-                  Book Another Movie
-                </Link>
-                <Link
-                  to="/"
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3 rounded-xl text-sm font-bold cv-btn-primary"
-                >
-                  <Home size={16} />
-                  Back to Home
-                </Link>
+              {/* Action & Navigation Buttons */}
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-center gap-3">
+                  <Link
+                    to={`/tickets/${booking.bookingReference}`}
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3 rounded-xl text-sm font-bold cv-btn-primary"
+                  >
+                    <Ticket size={16} />
+                    View Ticket
+                  </Link>
+
+                  <button
+                    type="button"
+                    disabled={downloading}
+                    onClick={async () => {
+                      if (downloading) return;
+                      setDownloading(true);
+                      try {
+                        await downloadTicketPdf(booking.bookingReference);
+                      } finally {
+                        setDownloading(false);
+                      }
+                    }}
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold border border-[#E50914]/45 bg-black/50 text-white hover:bg-white/10 transition-colors disabled:opacity-60"
+                  >
+                    {downloading ? (
+                      <>
+                        <Loader2 size={15} className="animate-spin" />
+                        Downloading...
+                      </>
+                    ) : (
+                      <>
+                        <Download size={15} />
+                        Download Ticket
+                      </>
+                    )}
+                  </button>
+
+                  <Link
+                    to="/my-bookings"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold border border-white/15 bg-black/40 text-neutral-200 hover:bg-white/10 transition-colors"
+                  >
+                    <Calendar size={15} />
+                    My Bookings
+                  </Link>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-center gap-4 pt-1">
+                  <Link
+                    to="/movies"
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-300 hover:text-white transition-colors"
+                  >
+                    <ArrowLeft size={14} />
+                    Book Another Movie
+                  </Link>
+                  <span className="text-neutral-600" aria-hidden="true">&bull;</span>
+                  <Link
+                    to="/"
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-300 hover:text-white transition-colors"
+                  >
+                    <Home size={14} />
+                    Back to Home
+                  </Link>
+                </div>
               </div>
             </div>
           )}

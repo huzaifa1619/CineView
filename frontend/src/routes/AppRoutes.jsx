@@ -7,6 +7,9 @@ import SignupPage from '../pages/SignupPage';
 import SeatSelectionPage from '../pages/SeatSelectionPage';
 import CheckoutPage from '../pages/CheckoutPage';
 import BookingConfirmationPage from '../pages/BookingConfirmationPage';
+import MyBookingsPage from '../pages/MyBookingsPage';
+import DigitalTicketPage from '../pages/DigitalTicketPage';
+import VerifyTicketPage from '../pages/VerifyTicketPage';
 import ProtectedRoute from '../components/ProtectedRoute';
 
 export default function AppRoutes() {
@@ -52,6 +55,23 @@ export default function AppRoutes() {
           </ProtectedRoute>
         }
       />
+      <Route
+        path="/my-bookings"
+        element={
+          <ProtectedRoute>
+            <MyBookingsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/tickets/:bookingReference"
+        element={
+          <ProtectedRoute>
+            <DigitalTicketPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route path="/verify-ticket/:token" element={<VerifyTicketPage />} />
 
       {/* Catch-all 404 */}
       <Route
