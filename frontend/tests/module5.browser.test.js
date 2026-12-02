@@ -97,11 +97,20 @@ async function runTests() {
       [...document.querySelectorAll('button')].find((e) => e.textContent.includes('Book Tickets'))
     );
     await bookTicketsBtn.asElement().click();
-    await pageA.waitForSelector('button[data-showtime-id]', { timeout: 10000 });
+    await pageA.waitForSelector('button[data-date]', { timeout: 10000 });
+    await sleep(400);
     const scrollOnMovieDetails = await pageA.evaluate(() => window.scrollY);
 
     await pageA.evaluate(() => window.scrollTo(0, 450));
-    const showtimeBtn = await pageA.$('button[data-showtime-id]');
+    let showtimeBtn = await pageA.$('button[data-showtime-id]');
+    if (!showtimeBtn) {
+      const dateBtns = await pageA.$$('button[data-date]');
+      if (dateBtns.length > 1) {
+        await dateBtns[1].click();
+        await pageA.waitForSelector('button[data-showtime-id]', { timeout: 10000 });
+        showtimeBtn = await pageA.$('button[data-showtime-id]');
+      }
+    }
     await showtimeBtn.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     await showtimeBtn.click();
     await sleep(250);

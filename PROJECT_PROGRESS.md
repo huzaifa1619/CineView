@@ -67,7 +67,9 @@
   - `GET /api/bookings/:bookingReference/ticket/pdf` — owner-only (`403`) genuine landscape PDF pass (`CineView-CV-XXXXXX.pdf`) generated via `pdfkit` with embedded movie poster, perforated stub, and identical verification QR code.
   - `GET /api/tickets/verify/:token` — public, read-only, rate-limited (`verifyTicketLimiter`) verification returning `valid`, `expired`, `unavailable`, or `400`/`404` invalid without exposing customer PII or payment details.
 - **Frontend:**
-  - `MyBookingsPage.jsx` (`/my-bookings`, accessible via profile dropdown), `DigitalTicketPage.jsx` (`/tickets/:bookingReference`, with `Download Ticket (PDF)`, `Share Ticket`, and `My Bookings`), `VerifyTicketPage.jsx` (`/verify-ticket/:token`, public), and `BookingConfirmationPage.jsx` integration (`View Ticket`, `Download Ticket`, `My Bookings`).
+  - Three-part floating glass navbar (`Navbar.jsx`) with independent CineView logo, center navigation pill (`Home`, `Movies`, `My Bookings`), right search + initials profile pill, and near-opaque mobile scroll backdrop (`rgba(10, 10, 13, 0.95)`).
+  - Contained rounded homepage hero banner (`HeroCarousel.jsx`, `20px` radius, `3.5%` horizontal margins aligned with `Now Showing` and `Coming Soon`, localized text gradients, and optional `titleLogoPath` support).
+  - `MyBookingsPage.jsx` (`/my-bookings`), `DigitalTicketPage.jsx` (`/tickets/:bookingReference`, with `Download Ticket (PDF)`, `Share Ticket`, and `My Bookings`), `VerifyTicketPage.jsx` (`/verify-ticket/:token`, public), and `BookingConfirmationPage.jsx` integration (`View Ticket`, `Download Ticket`, `My Bookings`).
 
 ---
 

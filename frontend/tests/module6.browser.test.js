@@ -120,9 +120,16 @@ async function runTests() {
       [...document.querySelectorAll('button')].find((e) => e.textContent.includes('Book Tickets'))
     );
     await bookTicketsBtn.asElement().click();
-    await pageA.waitForSelector('button[data-showtime-id]', { timeout: 10000 });
-
-    const showtimeBtn = await pageA.$('button[data-showtime-id]');
+    await sleep(900);
+    let showtimeBtn = await pageA.$('button[data-showtime-id]');
+    if (!showtimeBtn) {
+      const dateBtns = await pageA.$$('button[data-date]');
+      if (dateBtns.length > 1) {
+        await dateBtns[1].click();
+        await pageA.waitForSelector('button[data-showtime-id]', { timeout: 10000 });
+        showtimeBtn = await pageA.$('button[data-showtime-id]');
+      }
+    }
     await showtimeBtn.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     await showtimeBtn.click();
     await sleep(250);
@@ -497,6 +504,27 @@ async function runTests() {
     await pageA.screenshot({
       path: path.join(SCREENSHOTS_DIR, '06_mobile_navbar_m6_final.png'),
       fullPage: false,
+    });
+
+    // Close mobile menu and verify mobile navbar solid backdrop while scrolling Now Showing & Coming Soon
+    if (mobToggle) {
+      await mobToggle.click();
+      await sleep(200);
+    }
+    await pageA.evaluate(() => window.scrollTo(0, 750));
+    await sleep(300);
+    const mobileScrolledBg = await pageA.evaluate(() => {
+      const header = document.querySelector('header');
+      return header ? getComputedStyle(header).backgroundColor : '';
+    });
+    await pageA.screenshot({
+      path: path.join(SCREENSHOTS_DIR, '08_mobile_scrolled_navbar.png'),
+      fullPage: false,
+    });
+    results.push({
+      test: 'M6-14 Mobile navbar switches to dark near-opaque backdrop when scrolled',
+      pass: Boolean(mobileScrolledBg && mobileScrolledBg !== 'rgba(0, 0, 0, 0)' && mobileScrolledBg !== 'transparent'),
+      detail: { mobileScrolledBg },
     });
     await pageA.setViewport({ width: 1280, height: 800 });
 

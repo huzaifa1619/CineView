@@ -116,7 +116,7 @@ export default function HomePage() {
           onWatchTrailer={setTrailerMovie}
         />
 
-        <div className="max-w-7xl mx-auto px-6 md:px-10 py-8 space-y-12">
+        <div className="w-full px-[3.5%] py-8 space-y-12">
           {homeError && (
             <div className="cv-glass-card rounded-2xl p-6 text-center space-y-3">
               <p className="text-sm text-[#FF2632]">{homeError}</p>

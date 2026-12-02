@@ -66,7 +66,15 @@ async function runTests() {
     await bookTicketsBtn.asElement().click();
     await sleep(900);
 
-    const showtimeBtn = await page.$('button[data-showtime-id]');
+    let showtimeBtn = await page.$('button[data-showtime-id]');
+    if (!showtimeBtn) {
+      const dateBtns = await page.$$('button[data-date]');
+      if (dateBtns.length > 1) {
+        await dateBtns[1].click();
+        await sleep(600);
+        showtimeBtn = await page.$('button[data-showtime-id]');
+      }
+    }
     if (showtimeBtn) {
       await showtimeBtn.click();
       await sleep(300);

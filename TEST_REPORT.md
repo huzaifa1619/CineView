@@ -10,7 +10,7 @@
 | Module 3 Browser Integration (`module3.browser.test.js`) | 10 | 10 | 0 | 0 |
 | Module 4 Browser Integration (`module4.browser.test.js`) | 11 | 11 | 0 | 0 |
 | Module 5 Browser & Cross-Account E2E (`module5.browser.test.js`) | 13 | 13 | 0 | 0 |
-| Module 6 Browser E2E & QR/PDF (`module6.browser.test.js`) | 13 | 13 | 0 | 0 |
+| Module 6 Browser E2E & QR/PDF (`module6.browser.test.js`) | 14 | 14 | 0 | 0 |
 | Frontend Production Build (`npm --prefix frontend run build`) | 1 | 1 | 0 | 0 |
 
 ---
@@ -50,7 +50,7 @@
 
 ---
 
-## Browser Integration & Regression Tests (Puppeteer / Chromium) — 67/67 Passed
+## Browser Integration & Regression Tests (Puppeteer / Chromium) — 68/68 Passed
 
 - **Module 1 Browser Regression (11/11 Passed):** Homepage load, Login/Signup form fields, guest `/booking` redirect to `/login?redirect=%2Fbooking`, signup redirect, refresh persistence, logout, login redirect restoration, external redirect rejection, mobile `375px` overflow check, and zero console/page errors.
 - **Module 2 Browser Regression (9/9 Passed):** Homepage sections & local image loading, carousel controls, trailer modal, Find Movies search & clear filters, `/movies` catalogue & empty state, `Book Tickets` flow through auth redirect, profile dropdown & logout, mobile `375px` layout, and zero console/page errors.
