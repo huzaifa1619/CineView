@@ -1,6 +1,6 @@
 # Project Progress — CineView
 
-## Current Status — Module 7 Complete and User-Approved
+## Module 8 — Functionally Complete and User-Approved
 
 **Last updated** 2026-12-03
 
@@ -45,7 +45,7 @@
   - `DELETE /api/reservations/:id` — Cancel hold and release seats immediately.
 - **Frontend:**
   - `SeatSelectionPage` (`/booking?showtimeId=...`), `SeatMap` (semi-3D cushioned SVG cinema chairs with armrests, curved silver-white illuminated `SCREEN`, centered symmetrical aisles with floor markers, and hover category/price pill), `SeatLegend` (horizontal legend below the auditorium), `BookingSummaryPanel` (sticky on desktop with single countdown), `ReservationCountdown`, and `CheckoutPage` (`/checkout?reservationId=...`).
-  - 5-second availability polling + visibility-change refresh, page-refresh persistence, 3-step booking progress indicator, and clearly labeled `3D Seat View (Coming Soon)` placeholder.
+  - 5-second availability polling, visibility-change refresh, page-refresh persistence, and a three-step booking progress indicator. Module 8 Phase A activates the existing 3D entry point.
 
 ### Module 5 — Checkout, Simulated Payment & Booking Confirmation System (Complete — Approved)
 - **Database:**
@@ -85,7 +85,7 @@
 
 The final refinement adds customer cancellation with full simulated refunds, immediate ticket invalidation, and released seats that another customer can book. Admin cash reporting separates payment dates from refund dates. Movies, Showtimes, Bookings, and Users now share a compact toolbar with draft advanced filters and an explicit Apply Filters action.
 
-The admin portal exposes all seven sections. Customer catalogue, seat availability and schedules use the same database records as admin tools. Migrations 008–010 are applied to `cineview` and `cineview_test`. The development backup was validated by restoring it to a separate PostgreSQL instance before migration 010. The user approved Module 7 and all subsequent refinements after manual testing on 2026-12-03. Module 8 remains pending. See the [Test Report](TEST_REPORT.md).
+The admin portal exposes all seven sections. Customer catalogue, seat availability and schedules use the same database records as admin tools. Migrations 008–010 are applied to `cineview` and `cineview_test`. The development backup was validated by restoring it to a separate PostgreSQL instance before migration 010. The user approved Module 7 and all subsequent refinements after manual testing on 2026-12-03. See the [Test Report](TEST_REPORT.md).
 
 ## Known Limitations
 
@@ -95,6 +95,31 @@ The admin portal exposes all seven sections. Customer catalogue, seat availabili
 
 ---
 
-## Upcoming: Module 8
+## Module 8 — Phase A: User-approved
 
-- Interactive 3D auditorium remains pending.
+- **View in 3D** opens the showtime’s procedural auditorium with a limited orbit and zoom overview. Development mode also exposes a fixed POV for each real seat.
+- The existing 2D seat map retains selection, availability polling, reservation expiry, and checkout. The preview needs WebGL 2 and can be closed if unavailable. No migration was required.
+- A read-only check validated all 11 development hall configurations, with 1,040 exact chair IDs and camera anchors and 20 explicit aisle cells. Screenshots and regression details are in the [Test Report](TEST_REPORT.md). Implementation and handoff details are in the [Phase A progress log](docs/MODULE_8_PHASE_A_PROGRESS.md).
+
+## Module 8 — Phase B: User-approved
+
+- The full-viewport preview renders category-specific auditorium seating, acoustic panels, stepped aisles, lighting, and the current movie’s backdrop on a curved screen.
+- Seat identifiers and seated camera anchors still come from the configured hall. The preview preserves the 2D booking and hold flow.
+- Verification and screenshot links are in the [Phase B progress log](docs/MODULE_8_PHASE_B_PROGRESS.md) and [Test Report](TEST_REPORT.md).
+
+## Module 8 — Phase C: User-approved
+
+- Customers can preview any active seat, look around the auditorium with mouse or touch, and reset their gaze to the screen. The seat picker shows real labels, categories, prices, and which seats are already held.
+- Previewing preserves the 2D reservation and displays its countdown and expiry. The transitions respect reduced-motion settings.
+- Verification and screenshots are in the [Phase C progress log](docs/MODULE_8_PHASE_C_PROGRESS.md) and [Test Report](TEST_REPORT.md).
+
+## Module 8 — Phase D: User-approved
+
+- The auditorium can preview, select and release seats using the existing live seat map and the same reservation and expiry.
+- The booking panel shows current availability, prices, the hold and checkout. See the [Phase D progress log](docs/MODULE_8_PHASE_D_PROGRESS.md).
+
+## Module 8 — Phase E: User-approved
+
+- Refined direct chair picking, drag suppression and touch handling. The seat picker and the shared booking flow remain available.
+- The preview reuses static scene elements during hover and caps mobile render density. See the [Phase E handoff](docs/MODULE_8_PHASE_E_PROGRESS.md) for verification and remaining review.
+- The user approved all five phases after manual testing on 2026-12-03. Comprehensive final regression testing, physical-device performance testing, and GPU profiling remain pending.

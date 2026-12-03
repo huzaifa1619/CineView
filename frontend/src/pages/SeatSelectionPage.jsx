@@ -17,6 +17,7 @@ import MovieImage from '../components/MovieImage';
 import SeatMap from '../components/SeatMap';
 import SeatLegend from '../components/SeatLegend';
 import BookingSummaryPanel from '../components/BookingSummaryPanel';
+import AuditoriumPreview from '../components/auditorium/AuditoriumPreview';
 import { fetchShowtimeById } from '../services/showtimeService';
 import {
   addSeatsToReservation,
@@ -76,6 +77,7 @@ export default function SeatSelectionPage() {
   const [showtime, setShowtime] = useState(null);
   const [seats, setSeats] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [hallLayout, setHallLayout] = useState(null);
   const [reservation, setReservation] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -83,6 +85,8 @@ export default function SeatSelectionPage() {
   const [mutating, setMutating] = useState(false);
 
   const isMountedRef = useRef(true);
+  const mutationPending = useRef(false);
+  const availabilityVersion = useRef(0);
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
@@ -108,6 +112,7 @@ export default function SeatSelectionPage() {
       setShowtime(stRes.showtime);
       setSeats(seatRes.seats || []);
       setCategories(seatRes.categories || []);
+      setHallLayout(seatRes.layout);
       setReservation(seatRes.activeReservation || null);
     } catch (err) {
       if (!isMountedRef.current) return;
@@ -121,16 +126,20 @@ export default function SeatSelectionPage() {
     loadInitialData();
   }, [loadInitialData]);
 
-  const refreshAvailability = useCallback(async () => {
-    if (!showtimeId || loading || error) return;
+  const refreshAvailability = useCallback(async (duringMutation = false) => {
+    if (!showtimeId || loading || error || (mutationPending.current && !duringMutation)) return null;
+    const version = ++availabilityVersion.current;
     try {
       const seatRes = await fetchHallSeats(showtimeId);
-      if (!isMountedRef.current) return;
+      if (!isMountedRef.current || version !== availabilityVersion.current) return null;
       setSeats(seatRes.seats || []);
       setCategories(seatRes.categories || []);
+      setHallLayout(seatRes.layout);
       setReservation(seatRes.activeReservation || null);
+      return seatRes;
     } catch {
       // Silent background poll failure; user can still interact or retry
+      return null;
     }
   }, [showtimeId, loading, error]);
 
@@ -153,8 +162,8 @@ export default function SeatSelectionPage() {
   }, [showtimeId, loading, error, refreshAvailability]);
 
   const selectedSeats = useMemo(
-    () => seats.filter((s) => s.status === 'mine'),
-    [seats]
+    () => reservation ? seats.filter((s) => s.status === 'mine') : [],
+    [reservation, seats]
   );
 
   const selectedSeatIds = useMemo(
@@ -162,23 +171,44 @@ export default function SeatSelectionPage() {
     [selectedSeats]
   );
 
-  const handleSeatClick = async (seat) => {
-    if (mutating) return;
+  function beginMutation() {
+    mutationPending.current = true;
+    availabilityVersion.current++;
+    setMutating(true);
     setActionError('');
+  }
 
+  function finishMutation() {
+    mutationPending.current = false;
+    if (isMountedRef.current) setMutating(false);
+  }
+
+  const handleSeatClick = async ({ id }) => {
+    if (mutationPending.current) return;
+    const seat = seats.find((entry) => entry.id === id);
+    if (!seat || !['available', 'mine'].includes(seat.status)) {
+      setActionError('This seat is no longer available. Choose another seat.');
+      return;
+    }
     const isMine = seat.status === 'mine';
     if (!isMine && selectedSeats.length >= MAX_SEATS) {
       setActionError(`You can select a maximum of ${MAX_SEATS} seats per reservation.`);
       return;
     }
 
-    setMutating(true);
+    if ((isMine && !reservation?.id) || (reservation && Date.parse(reservation.expiresAt) <= Date.now())) {
+      setActionError('Your seat hold has expired. Please select your seats again.');
+      await refreshAvailability();
+      return;
+    }
+
+    beginMutation();
     try {
       if (isMine && reservation?.id) {
         await removeSeatFromReservation(reservation.id, seat.id);
       } else if (!reservation?.id) {
         const res = await createReservation(Number(showtimeId), [seat.id]);
-        setReservation({
+        if (isMountedRef.current) setReservation({
           id: res.reservationId,
           status: 'active',
           expiresAt: res.expiresAt,
@@ -187,16 +217,15 @@ export default function SeatSelectionPage() {
         await addSeatsToReservation(reservation.id, [seat.id]);
       }
 
-      const seatRes = await fetchHallSeats(showtimeId);
-      if (!isMountedRef.current) return;
-      setSeats(seatRes.seats || []);
-      setReservation(seatRes.activeReservation || null);
+      if (!await refreshAvailability(true) && isMountedRef.current) {
+        setActionError('Could not refresh seat availability. The seat map will retry shortly.');
+      }
     } catch (err) {
       if (!isMountedRef.current) return;
       setActionError(err.message || 'Unable to update seat selection.');
-      await refreshAvailability();
+      await refreshAvailability(true);
     } finally {
-      if (isMountedRef.current) setMutating(false);
+      finishMutation();
     }
   };
 
@@ -207,23 +236,39 @@ export default function SeatSelectionPage() {
   }, [refreshAvailability]);
 
   const handleCancelAll = async () => {
-    if (!reservation?.id || mutating) return;
-    setMutating(true);
-    setActionError('');
+    if (!reservation?.id || mutationPending.current) return;
+    beginMutation();
     try {
       await cancelReservation(reservation.id);
       setReservation(null);
-      await refreshAvailability();
+      await refreshAvailability(true);
     } catch (err) {
       setActionError(err.message || 'Could not release reserved seats.');
     } finally {
-      setMutating(false);
+      finishMutation();
     }
   };
 
-  const handleContinue = () => {
-    if (!reservation?.id || selectedSeats.length === 0) return;
-    navigate(`/checkout?reservationId=${reservation.id}`);
+  const handleContinue = async () => {
+    if (!reservation?.id || selectedSeats.length === 0 || mutationPending.current) return;
+    beginMutation();
+    try {
+      const current = await refreshAvailability(true);
+      if (!isMountedRef.current) return;
+      const hold = current?.activeReservation;
+      if (!current) {
+        setActionError('Could not verify your seat hold. Please try again.');
+      } else if (hold?.id !== reservation.id || Date.parse(hold.expiresAt) <= Date.now()) {
+        setActionError('Your seat hold has ended. Please select your seats again.');
+      } else if (hold.seatIds.length !== selectedSeats.length ||
+        !hold.seatIds.every((id) => selectedSeatIds.has(id) && current.seats.some((seat) => seat.id === id && seat.status === 'mine'))) {
+        setActionError('Your selected seats changed. Review your seats before continuing.');
+      } else {
+        navigate(`/checkout?reservationId=${hold.id}`);
+      }
+    } finally {
+      finishMutation();
+    }
   };
 
   return (
@@ -415,14 +460,9 @@ export default function SeatSelectionPage() {
                     </div>
 
                     <div className="flex items-center gap-3">
-                      <button
-                        type="button"
-                        disabled
-                        title="Interactive 3D hall preview coming in a future module"
-                        className="py-1.5 px-3 rounded-lg text-[11px] font-semibold border border-white/10 bg-white/[0.03] text-neutral-400 cursor-not-allowed"
-                      >
-                        3D Seat View (Coming Soon)
-                      </button>
+                      {hallLayout && <AuditoriumPreview key={showtime.id} showtime={showtime} seats={seats} metadata={hallLayout}
+                        reservation={reservation} selectedSeatIds={selectedSeatIds} selectedSeats={selectedSeats}
+                        mutating={mutating} actionError={actionError} onToggleSeat={handleSeatClick} onContinue={handleContinue} />}
                     </div>
                   </div>
 

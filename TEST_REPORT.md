@@ -1,8 +1,77 @@
-# Test Report — CineView (Modules 1–7)
+# Test Report — CineView (Modules 1–8)
+
+## Module 8 Phase E — Targeted completion checks
+
+The production Chromium run verified correct chair hover and click, drag suppression, mobile chair tap, seated touch rotation and reset, 2D/3D synchronization, live pricing, conflict rejection, and checkout through simulated payment to the digital ticket. The build and Git integrity checks passed. The user approved all five phases after manual testing on 2026-12-03. The Phase C and D results below are historical. Comprehensive final regression testing, physical-device performance testing, and GPU profiling remain pending. See the [Phase E handoff](docs/MODULE_8_PHASE_E_PROGRESS.md).
+
+## Module 8 Phase D — 3D booking
+
+The production build, 77 backend tests, eight camera/layout tests and four essential Chromium workflows passed. The browser covered bidirectional 2D/3D selection through the picker, mixed-category pricing, the six-seat limit, a real competing hold rejected with HTTP 409, server expiry, and checkout through simulated payment to the QR ticket. Ticket seat IDs and prices matched the original hold. Browser and backend fixtures used local `cineview_test`.
+
+The lazy 3D chunk is 883.07 kB minified and 239.27 kB gzip. Per the shortened Phase D scope, full browser regressions, expanded pointer and touch checks, screenshots and physical-device review were deferred. See the [Phase D progress log](docs/MODULE_8_PHASE_D_PROGRESS.md) for the exact continuation steps.
+
+## Module 8 Phase C — Interactive seat POV
+
+| Check | Result |
+| --- | --- |
+| Camera and layout unit tests | 8 passed |
+| Auditorium Chromium WebGL | 5 workflow groups passed across 3 configurations |
+| Backend regression | 77 passed |
+| Customer Chromium regression | 68 passed |
+| Administrator Chromium regression | 17 workflow groups passed |
+| Mocked trailer Chromium regression | 2 workflow groups passed |
+| Frontend production build | Passed. Lazy scene 875.56 kB minified and 237.03 kB gzip |
+| Git whitespace and object integrity checks | Passed |
+
+Chromium verified seated mouse rotation left, right, up, down and behind, a fixed eye anchor, reset toward the screen, fade transitions, reduced motion, keyboard search and selection, and Escape dismissal at the picker button. The production 412 × 850 viewport verified touch drag, fixed-page scroll, reset, lazy loading and the absence of development chair inspection. The tests exercised 120, 39 and 63 chairs, including an inactive gap and explicit aisles.
+
+The test reserved A2 and then A1 using the 2D map. The preview opened at A2, including after a reload, and changing previews preserved both eligible seats and the original hold expiry. A second scenario shortened only the isolated test fixture's expiry to exercise the real expiry path while the preview stayed open. The API released the expired hold and the dialog directed the user back to the seat map.
+
+All mutating tests used local `cineview_test`. The read-only development count, eight actual browser screenshots, bundle comparison and manual review steps are linked in the [Phase C progress log](docs/MODULE_8_PHASE_C_PROGRESS.md).
+
+## Module 8 Phase B — Cinematic auditorium
+
+| Check | Result |
+| --- | --- |
+| Layout, camera, chair clearance and sightline tests | 6 passed |
+| Auditorium Chromium WebGL | 4 workflow groups passed across 3 live hall configurations |
+| Backend regression | 77 passed, 0 failed |
+| Customer Chromium regression | 68 passed across the initial run and the full-Chromium Module 6 retry |
+| Administrator Chromium regression | 17 workflow groups passed |
+| Mocked trailer Chromium regression | 2 workflow groups passed |
+| Production build | Passed. Lazy 3D chunk 867.34 kB minified and 234.02 kB gzip, with Vite’s chunk size warning |
+| Git whitespace and object integrity checks | Passed |
+
+Chromium rendered 120, 39 and 63 database-mapped chairs from three configurations with isolated fixtures on local `cineview_test`. The checks included aisle coordinates and an inactive seating gap, three chair detail views, four distinct seat POVs, orbit, zoom, reset, real screen artwork and an unreadable-art fallback. Opening and closing preserved the 2D seat selection, reservation ID and expiry. WebGL fallback kept the seat map usable. The production viewport at 412 × 850 used the full canvas and deferred the 3D request until the preview opened. The successful run had no unexpected console or page errors.
+
+At 1460 × 1000, Chromium with SwiftShader took 5,695 ms from opening to the first verified capture. Seat changes took 1,039–1,367 ms through screenshot verification. The stationary scene issued zero WebGL draws during a 450 ms sample. Capture, browser automation and verification are included in those timings. The run measured software rendering. The lazy chunk grew 13.06 kB minified and 4.83 kB gzip from Phase A.
+
+All ten actual Chromium images and the manual review steps are linked in the [Phase B progress log](docs/MODULE_8_PHASE_B_PROGRESS.md).
+
+## Module 8 Phase A — Dynamic auditorium
+
+The development layout census was read-only. It compared the customer seat payload with the administrator hall configuration for all 11 existing halls. It verified 1,040 exact chair IDs, 1,040 finite eye anchors with unit viewing directions, and 20 explicit aisle cells. Hall sizes ranged from 6 × 10 to 10 × 14, with 60–140 chairs.
+
+Chromium used `cineview_test` and rendered two halls created through the existing admin service. Grand Hall had 120 seats in a 10 × 14 grid with two aisle columns. Studio Hall had 39 seats in a 5 × 9 grid with a central aisle and one inactive seating gap. The runs used SwiftShader, Chromium’s WebGL renderer on this test machine. The runner checked that selecting a seat in 2D, opening and closing the preview, and using a browser without WebGL left the original booking controls usable. Production kept the 3D bundle off the initial route and omitted the developer POV selector.
+
+The seven captures are in `docs/screenshots/` with the `module-8-phase-a-` prefix. They cover the seat-selection entry point, both generated hall overviews, and front, middle, rear, and side POVs.
+
+| Check | Result |
+| --- | --- |
+| Pure layout and camera tests | 4 passed |
+| Phase A Chromium WebGL | 4 workflow groups passed, including orbit, zoom, reset, and four distinct POVs |
+| Modules 1–7 backend regression | 77 passed, 0 failed or skipped |
+| Customer Chromium regression | 68 passed |
+| Administrator Chromium regression | 17 workflow groups passed |
+| Mocked trailer Chromium regression | 2 workflow groups passed |
+| Production build | Passed, with an approximately 854 kB minified lazy 3D chunk (229 kB gzip) and Vite’s chunk size warning |
+| Git whitespace check | Passed |
+
+Headless shell timed out once while saving the refreshed screenshots. A full Chromium rerun passed and produced all seven final captures. The narrow production viewport and development previews had no unexpected console errors during the successful run.
 
 ## Module 7 acceptance — 2026-12-03
 
-The user approved Module 7 and its refinements after manual testing. Module 8 remains pending.
+The user approved Module 7 and its refinements after manual testing.
 
 | Release check | Result |
 | --- | --- |

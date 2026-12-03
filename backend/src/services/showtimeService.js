@@ -131,6 +131,7 @@ async function getShowtimeById(id) {
         c.is_active AS cinema_active,
         m.title AS movie_title,
         m.poster_path AS movie_poster_path,
+        m.backdrop_path AS movie_backdrop_path,
         m.duration_minutes AS movie_duration_minutes,
         m.age_rating AS movie_age_rating,
         m.status AS movie_status
@@ -171,6 +172,7 @@ async function getShowtimeById(id) {
       id: row.movie_id,
       title: row.movie_title,
       posterPath: row.movie_poster_path,
+      backdropPath: row.movie_backdrop_path,
       durationMinutes: row.movie_duration_minutes,
       ageRating: row.movie_age_rating,
       status: row.movie_status,

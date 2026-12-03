@@ -30,7 +30,7 @@ async function getHallSeatsWithAvailability(showtimeId, currentUserId = null) {
 
   const hallId = st.hall_id;
 
-  // Get seats with occupation info
+  // Inactive cells establish grid origins and aisle positions. Keep them out of the booking seat list.
   const seatsRes = await db.query(
     `SELECT
        hs.id,
@@ -39,6 +39,7 @@ async function getHallSeatsWithAvailability(showtimeId, currentUserId = null) {
        hs.grid_row,
        hs.grid_col,
        hs.is_aisle,
+       hs.is_active,
        sc.id         AS category_id,
        sc.name       AS category_name,
        sc.slug       AS category_slug,
@@ -58,7 +59,7 @@ async function getHallSeatsWithAvailability(showtimeId, currentUserId = null) {
        ON rs.seat_id = hs.id AND rs.showtime_id = $1
      LEFT JOIN seat_reservations sr
        ON sr.id = rs.reservation_id AND (sr.status = 'confirmed' OR (sr.status = 'active' AND sr.expires_at > NOW()))
-     WHERE hs.hall_id = $2 AND hs.is_active = TRUE
+     WHERE hs.hall_id = $2
      ORDER BY hs.grid_row ASC, hs.grid_col ASC`,
     [showtimeId, hallId]
   );
@@ -73,7 +74,7 @@ async function getHallSeatsWithAvailability(showtimeId, currentUserId = null) {
     [showtimeId]
   );
 
-  const seats = seatsRes.rows.map((row) => {
+  const seats = seatsRes.rows.filter((row) => row.is_active).map((row) => {
     let status = 'available';
     if (row.booked_seat_id) {
       status = 'booked';
@@ -107,10 +108,11 @@ async function getHallSeatsWithAvailability(showtimeId, currentUserId = null) {
   let activeReservation = null;
   if (currentUserId) {
     const activeRes = await db.query(
-      `SELECT id, status, expires_at
-         FROM seat_reservations
-        WHERE user_id = $1 AND showtime_id = $2 AND status = 'active' AND expires_at > NOW()
-        ORDER BY created_at DESC
+      `SELECT sr.id, sr.status, sr.expires_at,
+              ARRAY(SELECT rs.seat_id FROM reservation_seats rs WHERE rs.reservation_id = sr.id ORDER BY rs.id) AS seat_ids
+         FROM seat_reservations sr
+        WHERE sr.user_id = $1 AND sr.showtime_id = $2 AND sr.status = 'active' AND sr.expires_at > NOW()
+        ORDER BY sr.created_at DESC
         LIMIT 1`,
       [currentUserId, showtimeId]
     );
@@ -119,6 +121,7 @@ async function getHallSeatsWithAvailability(showtimeId, currentUserId = null) {
         id: activeRes.rows[0].id,
         status: activeRes.rows[0].status,
         expiresAt: activeRes.rows[0].expires_at,
+        seatIds: activeRes.rows[0].seat_ids,
       };
     }
   }
@@ -128,6 +131,11 @@ async function getHallSeatsWithAvailability(showtimeId, currentUserId = null) {
     hallId,
     activeReservation,
     seats,
+    layout: {
+      rowOrigin: seatsRes.rows.some((row) => row.grid_row === 0) ? 0 : 1,
+      columnOrigin: seatsRes.rows.some((row) => row.grid_col === 0) ? 0 : 1,
+      aisles: seatsRes.rows.filter((row) => row.is_aisle).map((row) => ({ gridRow: row.grid_row, gridCol: row.grid_col })),
+    },
     categories: pricesRes.rows.map((r) => ({
       id: r.id,
       name: r.name,

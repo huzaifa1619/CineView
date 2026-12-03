@@ -11,7 +11,7 @@
 | Auth | JWT + HttpOnly SameSite=Lax cookies |
 | Passwords | bcrypt (rounds 12 dev / 10 test) |
 | Icons | Lucide React |
-| Future 3D | Three.js + React Three Fiber (Module 9–10) |
+| Browser 3D | Three.js 0.175.0, React Three Fiber 8.18.0, WebGL 2 |
 
 ## Module Roadmap
 
@@ -24,11 +24,12 @@
 | 5 | Ticket Booking and Simulated Payment | ✅ Complete |
 | 6 | User Dashboard and Digital Tickets | ✅ Complete |
 | 7 | Administrator portal, analytics and customer ticket cancellation | ✅ Complete and user-approved |
-| 8 | Interactive 3D auditorium | Pending |
-| Later | 3D seat preview integration | Pending |
+| 8 | Interactive 3D auditorium | Functionally complete and user-approved. Comprehensive final regression, physical-device performance testing, and GPU profiling pending |
 | Later | System-wide integration and release testing | Pending |
 
 Module 7 delivers protected admin routes and a customer-site profile entry, the dashboard, catalogue and artwork management, cinema and seat layouts, showtime scheduling, booking and ticket review, account controls, and reporting with CSV exports.
+
+Module 8 is built around the view from a seat. Phase A generates the hall and camera anchors from the stored seating grid. Phase B adds modeled seating, materials, interiors, screen artwork, lighting, and full-viewport presentation. Phase C covers customer seat POV and camera transitions. Phase D integrates POV with the booking workflow. Phase E covers performance, responsiveness, and final regression and documentation. Free roam and character movement are outside the module scope.
 
 ## Color Design System
 

@@ -244,3 +244,38 @@ A: SHA-256 is fast — an attacker can compute billions of hashes per second. bc
 | Why can a revenue report show a negative value? | The payment counts on the successful charge date and its refund counts on the cancellation date. A period can contain the refund for a booking paid in a previous period. |
 | How does an old PDF become invalid? | Its QR token still identifies the booking. Public verification reads the current cancelled status. It omits private customer and refund details. |
 | What is a draft filter? | The advanced panel keeps changes in the panel until Apply Filters is selected. Search and sort act independently, and the list and exports use applied values. |
+
+## Module 8 Phase A auditorium
+
+| Question | Answer |
+| --- | --- |
+| Where does the 3D auditorium get its layout? | The showtime API provides the hall’s configured grid dimensions. The seat API provides the real chairs, their grid positions and categories, and layout metadata for the coordinate origins and aisle positions. Empty cells remain empty. |
+| How does Phase A handle old and new halls? | The adapter removes the API-reported coordinate origin. Old seeded seats use one-based grids and newly generated administrator seats use zero-based grids. Both map into the same world-coordinate system. |
+| How does a seat get a POV? | Its world position includes a row elevation. The current eye anchor sits 1.27 m above the platform. Its normalized initial view vector points to the screen center. Position, yaw, original labels, and camera vectors are keyed by the database seat ID. |
+| How does the 3D preview coexist with seat booking? | It shows a layout snapshot and makes no booking requests. The original page continues to poll and preserves its existing reservation and countdown. The preview requires WebGL 2. |
+| Why are geometry and camera math separate? | The pure layout can be tested without WebGL. Phase B changes meshes and materials independently of the seat IDs, grid coordinates and category assignments. |
+| Are the models venue measurements? | The geometry uses procedural pitches, elevations and screen sizing inferred from the grid. |
+
+## Module 8 Phase B auditorium
+
+| Question | Answer |
+| --- | --- |
+| Why does a rear seat see a smaller screen? | Every POV looks from its seated eye position toward the same 2.35:1 screen. Angular size and viewing angle follow the seat’s distance and offset. |
+| Where does the screen image come from? | The showtime returns its movie’s backdrop URL. The scene uses same-origin artwork, contains the original aspect ratio and uses a neutral fallback if the image is unavailable. |
+| What keeps rendering affordable? | Chairs, contact shadows and stair fittings are drawn in instanced batches. Materials use small generated textures. The lazily loaded WebGL scene caps pixel density and redraws on demand. |
+
+## Module 8 Phase C seat previews
+
+| Question | Answer |
+| --- | --- |
+| How does seated look work? | Mouse or touch drags change yaw and pitch at a fixed eye position. Yaw wraps fully, pitch is bounded, and roll stays zero. Time-based easing stops invalidating the scene when the camera settles. |
+| How does the camera switch seats? | A short fade hides the change of anchor. Reduced motion applies the new view directly. Reset rotates to the original screen direction at the same seat. |
+| Is previewing a seat the same as holding it? | The seat selector changes the view locally. The 2D booking page remains responsible for holds and checkout. The preview reads the existing hold and displays its countdown. |
+
+## Module 8 Phase E finalization
+
+| Question | Answer |
+| --- | --- |
+| How does chair picking work? | The overview sends a ray from the pointer to cached seat and back volumes. The nearest intersection gives the seat ID. An orbit drag or multitouch cancels the press. |
+| How does 3D checkout preserve booking integrity? | Both views share the seat page's reservation and refresh logic. Checkout rechecks the hold ID, expiry and seat IDs before navigation. |
+| What changed for performance? | Hover is limited to one test per frame. Static scene elements are reused during live booking updates. The lazy scene renders on demand with a lower pixel-density cap for coarse pointers. |

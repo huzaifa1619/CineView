@@ -4,7 +4,7 @@
 
 Customers browse movies and cinemas, reserve seats, complete simulated checkout, and access digital tickets, PDFs, and public QR verification. Administrators manage the movie catalogue, cinemas, halls and seat layouts, schedule screenings, review bookings and users, and export analytics.
 
-Modules 1–7 are complete. Module 7 and its refinements received user approval on 2026-12-03. Module 8 is pending.
+Modules 1–7 are complete. Module 7 and its refinements received user approval on 2026-12-03. Module 8 is functionally complete, and the user approved all five phases after manual testing on 2026-12-03. Comprehensive final regression testing, physical-device performance testing, and GPU profiling remain pending.
 
 Customers can cancel their entire booking from My Bookings or Booking Details when the screening is at least two hours away. This records a full simulated refund, releases the seats, and makes the ticket and its QR code invalid for admission. Cancellation times and reporting periods use Pakistan time.
 
@@ -134,6 +134,10 @@ node frontend/tests/run-browser-e2e.js
 
 # Admin workflows and responsive regression
 node frontend/tests/admin-phase-d.browser.test.js
+
+# Auditorium math and real Chromium WebGL verification
+node --test frontend/tests/auditorium.test.js
+node frontend/tests/auditorium.browser.test.js
 ```
 
 To review the cancellation flow manually, book a screening at least two hours away and open **My Bookings**. Save its ticket or PDF and keep the public QR URL before choosing **Cancel Booking**. Confirm the refund, refresh the QR page, and check **Admin Panel → Bookings** for the historical seats, original payment and refund. Another test account can then reserve the released seats. In the admin toolbar, make selections under **Filters** and choose **Apply Filters** to update results.
@@ -143,6 +147,18 @@ The browser runners verify a local `cineview_test` connection, start their own A
 Add `--phase-e-screenshots` to the admin runner to save the seven Phase E captures in `docs/screenshots/`. The existing `--screenshots` option captures the Phase D set.
 
 For deployment, serve `frontend/dist` with SPA fallback and route `/api` and `/uploads` to Express. Configure `CLIENT_URL` and `PUBLIC_APP_URL` for the HTTPS site so session cookies and ticket verification links resolve correctly.
+
+## 3D auditorium preview
+
+Sign in and choose a future screening. On **Select Your Seats**, open **View in 3D**. An existing hold opens on its first seat. From the overview, click or tap a chair to preview it, or use **Preview a seat** to search. Drag the seated view with a mouse or touch, use **Reset view** to face the screen, and choose **Overview** to see the hall. Use **Select Seat** or **Deselect Seat** to edit the same hold as the 2D map. **Continue to Checkout** uses that hold and its original expiry. A browser without WebGL 2 can continue booking on the 2D map.
+
+The preview combines the showtime’s hall dimensions in rows and columns with the seat API’s real IDs, labels, categories, grid coordinates, and aisle metadata. It normalizes one-based seeded and zero-based administrator grids without filling gaps. At opening it captures the current geometry for inspection. The booking page continues polling independently.
+
+`hallData.js` adapts the API records. `auditoriumLayout.js` computes positions and eye anchors independently of rendering. The coordinate system uses **X** across the hall, **Y** up, and **+Z** toward the rear. The model uses a 0.86 m column pitch, 1.24 m row pitch, 0.29 m rise per row, and 1.27 m seated eye height. The front clearance starts at 4.65 m and scales with a wider screen. These dimensions are procedural estimates.
+
+Three.js and React Three Fiber load when the preview opens. The scene uses instanced chairs, generated material textures, dynamic aisle lighting and a curved 2.35:1 screen. The screen uses the movie’s same-origin backdrop when available and a neutral gradient otherwise.
+
+The Chromium auditorium runner uses `cineview_test` and runs targeted booking checks against the production preview on port 5201. Use `--chair-interactions` to include mouse and touch picking and seated camera checks. See the [Phase E handoff](docs/MODULE_8_PHASE_E_PROGRESS.md) for verification and deferred tests.
 
 ---
 
