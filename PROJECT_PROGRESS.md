@@ -1,8 +1,8 @@
 # Project Progress — CineView
 
-## Current Status: Module 6 Complete (Approved)
+## Current Status — Module 7 Complete and User-Approved
 
-**Last Updated:** 2026-12-02
+**Last updated** 2026-12-03
 
 ---
 
@@ -67,20 +67,34 @@
   - `GET /api/bookings/:bookingReference/ticket/pdf` — owner-only (`403`) genuine landscape PDF pass (`CineView-CV-XXXXXX.pdf`) generated via `pdfkit` with embedded movie poster, perforated stub, and identical verification QR code.
   - `GET /api/tickets/verify/:token` — public, read-only, rate-limited (`verifyTicketLimiter`) verification returning `valid`, `expired`, `unavailable`, or `400`/`404` invalid without exposing customer PII or payment details.
 - **Frontend:**
-  - Three-part floating glass navbar (`Navbar.jsx`) with independent CineView logo, center navigation pill (`Home`, `Movies`, `My Bookings`), right search + initials profile pill, and near-opaque mobile scroll backdrop (`rgba(10, 10, 13, 0.95)`).
-  - Contained rounded homepage hero banner (`HeroCarousel.jsx`, `20px` radius, `3.5%` horizontal margins aligned with `Now Showing` and `Coming Soon`, localized text gradients, and optional `titleLogoPath` support).
+  - Three-part floating glass navbar (`Navbar.jsx`) with independent CineView logo, center navigation pill (`Home`, `Movies`, `My Bookings`), right search + initials profile pill, .
+  - Contained rounded homepage hero banner (`HeroCarousel.jsx`, `20px` radius, `3.5%` horizontal margins aligned with `Now Showing` and `Coming Soon`, localized text gradients, and styled plain-text movie titles).
   - `MyBookingsPage.jsx` (`/my-bookings`), `DigitalTicketPage.jsx` (`/tickets/:bookingReference`, with `Download Ticket (PDF)`, `Share Ticket`, and `My Bookings`), `VerifyTicketPage.jsx` (`/verify-ticket/:token`, public), and `BookingConfirmationPage.jsx` integration (`View Ticket`, `Download Ticket`, `My Bookings`).
 
 ---
 
+### Module 7 — Administrator portal and analytics
+
+| Phase | Implementation |
+| --- | --- |
+| A | Protected routes, login redirects, shared admin layout and customer-site return |
+| B | Scheduling, booking and reservation integrity, historical pricing, artwork safeguards and activation rules |
+| C | Dashboard, movie management, cinema and hall management, seat editor and shared design |
+| D | Showtimes, bookings and tickets, users, reports and CSV exports |
+| E | Role-aware profile entry, sticky navbar logo, dialog and mobile refinements, occupancy formatting and regression coverage |
+
+The final refinement adds customer cancellation with full simulated refunds, immediate ticket invalidation, and released seats that another customer can book. Admin cash reporting separates payment dates from refund dates. Movies, Showtimes, Bookings, and Users now share a compact toolbar with draft advanced filters and an explicit Apply Filters action.
+
+The admin portal exposes all seven sections. Customer catalogue, seat availability and schedules use the same database records as admin tools. Migrations 008–010 are applied to `cineview` and `cineview_test`. The development backup was validated by restoring it to a separate PostgreSQL instance before migration 010. The user approved Module 7 and all subsequent refinements after manual testing on 2026-12-03. Module 8 remains pending. See the [Test Report](TEST_REPORT.md).
+
 ## Known Limitations
 
-- Stateless JWT tokens cannot be revoked before expiry (1-day expiry mitigates this).
-- Staff check-in, admission marking, and admin CRUD management are deferred to Module 7.
+- Stateless JWT tokens expire after one day. Inactive accounts are rejected on protected requests.
+- Staff check-in and admission marking remain deferred. Historical occupancy uses current hall capacity.
 - Cinema schedules and movie listings are demonstration data.
 
 ---
 
-## Upcoming: Module 7
+## Upcoming: Module 8
 
-- Admin Dashboard & Staff Management.
+- Interactive 3D auditorium remains pending.

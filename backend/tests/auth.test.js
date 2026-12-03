@@ -65,20 +65,18 @@ const testUser = {
   password: 'SecurePass123!',
   confirmPassword: 'SecurePass123!',
 };
+const roleTestEmail = `admin_${Date.now()}@example.com`;
 
 // ── Lifecycle ─────────────────────────────────────────────────────────────────
 
 before(async () => {
-  // Clean up any residual test data
-  await pool.query("DELETE FROM users WHERE email LIKE 'test_%@example.com'");
-
   server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   serverAddress = server.address();
 });
 
 after(async () => {
-  await pool.query("DELETE FROM users WHERE email LIKE 'test_%@example.com'");
+  await pool.query('DELETE FROM users WHERE email = ANY($1::text[])', [[testUser.email, roleTestEmail]]);
   await new Promise((resolve, reject) => server.close((err) => err ? reject(err) : resolve()));
   await pool.end();
 });
@@ -157,7 +155,7 @@ describe('Registration', () => {
 
   test('client cannot self-assign admin role', async () => {
     const res = await makeRequest('POST', '/api/auth/register', {
-      body: { ...testUser, email: `admin_${Date.now()}@example.com`, role: 'admin', confirmPassword: testUser.password },
+      body: { ...testUser, email: roleTestEmail, role: 'admin', confirmPassword: testUser.password },
     });
     // Either succeeds as 'user' or fails; never creates an admin
     if (res.status === 201) {

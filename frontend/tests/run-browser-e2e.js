@@ -1,99 +1,103 @@
-/**
- * Starts CineView backend + frontend dev servers, waits until both respond,
- * runs Module 1 browser regression tests AND Module 2 browser tests,
- * and tears down both servers cleanly.
- */
+﻿import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { preview } from 'vite';
 
-import { spawn } from 'child_process';
-import http from 'http';
-import path from 'path';
-import { fileURLToPath } from 'url';
+const root = fileURLToPath(new URL('../..', import.meta.url));
+const requireBackend = createRequire(new URL('../../backend/package.json', import.meta.url));
+const port = Number(process.env.CINEVIEW_BROWSER_PORT || 5197);
+assert.ok(Number.isInteger(port) && port >= 1024 && port <= 65535);
+const origin = `http://localhost:${port}`;
+process.env.NODE_ENV = 'test';
+process.env.CLIENT_URL = origin;
+process.env.PUBLIC_APP_URL = origin;
+const { pool } = requireBackend('./src/config/db');
+const runId = randomUUID();
+const modules = ['module1', '', 'module3', 'module4', 'module5', 'module6'];
+let temporary, backend, frontend, verified;
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(__dirname, '../..');
-
-function checkHttp(url) {
-  return new Promise((resolve) => {
-    const req = http.get(url, (res) => {
-      res.resume();
-      resolve(res.statusCode < 500);
-    });
-    req.on('error', () => resolve(false));
-    req.setTimeout(1500, () => {
-      req.destroy();
-      resolve(false);
-    });
-  });
-}
-
-async function waitForUrl(url, timeoutMs = 25000) {
-  const start = Date.now();
-  while (Date.now() - start < timeoutMs) {
-    if (await checkHttp(url)) return true;
-    await new Promise((r) => setTimeout(r, 500));
-  }
-  return false;
-}
-
-function runScript(scriptPath) {
-  return new Promise((resolve) => {
-    const proc = spawn('node', [scriptPath], { cwd: ROOT, stdio: 'inherit' });
-    proc.on('close', (code) => resolve(code ?? 1));
-  });
-}
-
-async function main() {
-  const children = [];
-
-  try {
-    const backendUp = await checkHttp('http://127.0.0.1:5000/api/health');
-    if (!backendUp) {
-      const be = spawn('node', ['backend/src/server.js'], { cwd: ROOT, stdio: 'ignore' });
-      children.push(be);
-      const ok = await waitForUrl('http://127.0.0.1:5000/api/health');
-      if (!ok) throw new Error('Backend did not start on port 5000');
+function runBrowserTest(file, env) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [file], { cwd: root, env, windowsHide: true });
+    let output = '';
+    for (const stream of [child.stdout, child.stderr]) {
+      stream.setEncoding('utf8').on('data', (chunk) => { output += chunk; });
     }
-
-    const frontendUp = await checkHttp('http://localhost:5173');
-    if (!frontendUp) {
-      const fe = spawn('cmd.exe', ['/c', 'npm', '--prefix', 'frontend', 'run', 'dev'], {
-        cwd: ROOT,
-        stdio: 'ignore',
-      });
-      children.push(fe);
-      const ok = await waitForUrl('http://localhost:5173', 25000);
-      if (!ok) throw new Error('Frontend did not start on port 5173');
-    }
-
-    const m1Code = await runScript('frontend/tests/module1.browser.test.js');
-    const m2Code = await runScript('frontend/tests/browser.test.js');
-    const m3Code = await runScript('frontend/tests/module3.browser.test.js');
-    const m4Code = await runScript('frontend/tests/module4.browser.test.js');
-    const m5Code = await runScript('frontend/tests/module5.browser.test.js');
-    const m6Code = await runScript('frontend/tests/module6.browser.test.js');
-
-    process.exitCode =
-      m1Code === 0 && m2Code === 0 && m3Code === 0 && m4Code === 0 && m5Code === 0 && m6Code === 0
-        ? 0
-        : 1;
-  } finally {
-    for (const child of children) {
-      if (child && !child.killed) {
-        try {
-          if (process.platform === 'win32') {
-            spawn('taskkill', ['/pid', String(child.pid), '/f', '/t'], { stdio: 'ignore' });
-          } else {
-            child.kill('SIGTERM');
-          }
-        } catch {
-          // ignore cleanup errors
+    child.on('error', reject);
+    child.on('close', (code) => {
+      for (const line of output.split(/\r?\n/)) {
+        if (/(?:Total:|^(?:FAIL|PASS) - |TimeoutError|ProtocolError|Failed to launch)/.test(line)) {
+          console.log(line.replace(/\/verify-ticket\/[A-Za-z0-9_-]+/g, '/verify-ticket/[redacted]'));
         }
       }
-    }
+      resolve(code ?? 1);
+    });
+  });
+}
+
+async function cleanup() {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      "SELECT id FROM users WHERE email LIKE $1", [`browser\\_m%-${runId}@example.com`]
+    );
+    const ids = rows.map((user) => user.id);
+    await client.query('DELETE FROM payments WHERE user_id = ANY($1::int[])', [ids]);
+    await client.query('DELETE FROM bookings WHERE user_id = ANY($1::int[])', [ids]);
+    await client.query('DELETE FROM users WHERE id = ANY($1::int[])', [ids]);
+    await client.query('COMMIT');
+    console.log(`Removed ${ids.length} isolated browser accounts and their fixtures.`);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
   }
 }
 
-main().catch((err) => {
-  console.error('E2E runner failed:', err.message);
-  process.exit(1);
-});
+try {
+  const { rows: [database] } = await pool.query('SELECT current_database() AS name, host(inet_server_addr()) AS host');
+  assert.equal(database.name, 'cineview_test');
+  assert.ok(['127.0.0.1', '::1'].includes(database.host));
+  verified = true;
+  console.log('Verified local cineview_test before starting browser tests.');
+  temporary = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'cineview-customer-browser-'));
+  process.env.CINEVIEW_UPLOADS_DIR = path.join(temporary, 'uploads');
+  const app = requireBackend('./src/app');
+  backend = await new Promise((resolve, reject) => {
+    const server = app.listen(0, '127.0.0.1', () => resolve(server));
+    server.once('error', reject);
+  });
+  const target = `http://127.0.0.1:${backend.address().port}`;
+  frontend = await preview({
+    root: path.join(root, 'frontend'), logLevel: 'silent',
+    preview: { host: 'localhost', port, strictPort: true, proxy: { '/api': target, '/uploads': target } },
+  });
+  const env = { ...process.env, CINEVIEW_TEST_ORIGIN: origin, CINEVIEW_TEST_ARTIFACTS: temporary, CINEVIEW_TEST_RUN_ID: runId };
+  for (const [index, name] of modules.entries()) {
+    const filename = name ? `${name}.browser.test.js` : 'browser.test.js';
+    const code = await runBrowserTest(path.join(root, 'frontend', 'tests', filename), env);
+    console.log(`Module ${index + 1} exit: ${code}`);
+    if (code) process.exitCode = 1;
+  }
+} catch (error) {
+  console.error('Browser test runner failed:', error.code || error.name, error.message.split('\n')[0]);
+  process.exitCode = 1;
+} finally {
+  try {
+    if (frontend) await new Promise((resolve) => frontend.httpServer.close(resolve));
+    if (backend) { backend.closeAllConnections(); await new Promise((resolve) => backend.close(resolve)); }
+    if (verified) await cleanup();
+  } finally {
+    await pool.end();
+    if (temporary && path.dirname(temporary) === fs.realpathSync(os.tmpdir())) {
+      fs.rmSync(temporary, { recursive: true, force: true });
+    }
+  }
+}

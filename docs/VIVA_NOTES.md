@@ -1,4 +1,4 @@
-# VIVA Notes — CineView Module 1
+# VIVA Notes — CineView Modules 1–7
 
 ## What This Module Does
 
@@ -217,3 +217,30 @@ A: SHA-256 is fast — an attacker can compute billions of hashes per second. bc
 | `GET` | `/api/bookings/:bookingReference/ticket` | Required | Owner-only digital ticket + QR DataURL (`403`/`404`) |
 | `GET` | `/api/bookings/:bookingReference/ticket/pdf` | Required | Owner-only downloadable landscape PDF ticket (`CineView-CV-XXXXXX.pdf`) |
 | `GET` | `/api/tickets/verify/:token` | Public (Rate-Limited) | Read-only QR verification (`valid`, `expired`, `unavailable`, `400`/`404`) |
+
+## Module 7 viva questions
+
+| Question | Answer |
+| --- | --- |
+| How does administrator access work? | Public signup assigns the customer role. A trusted operator creates the first administrator with the CLI. React protects admin routes for navigation, and Express checks the authenticated active account and role on each admin API request. |
+| What can administrators change? | They manage movies and artwork, cinemas, halls and seating, showtimes, and account activity. Booking and report views read existing records. References from bookings and screenings restrict destructive changes. |
+| Why do booking and scheduling writes use transactions? | A transaction commits the related changes as a unit. The shared PostgreSQL advisory lock serializes related writers, row locks protect checkout, and database constraints reject an overlapping active showtime or a second booking for the same seat and screening. |
+| How does the turnaround rule work? | The scheduling service calculates the end time using the movie duration and checks for a 20-minute gap in the hall. The database independently rejects overlapping active screening intervals. |
+| What happens after a reservation expires? | The server rejects checkout for that hold and makes the seats available again. The countdown shows the stored expiry time, so refreshing cannot extend a hold. |
+| Why do old tickets keep their prices? | A hold captures each seat's price. Successful checkout copies that price and the booking total into snapshots used for booking and ticket details. |
+| How are artwork uploads handled? | The upload pipeline validates the supported type, size and image contents. The server generates storage paths and confines file reads to intended artwork locations. |
+| How do reports calculate totals? | Successful simulated payments count as revenue on their payment date. Bookings count by creation date. Occupancy is booked seats divided by cumulative screening capacity for the screening dates. Reports use Pakistan calendar dates and current sellable hall capacity. |
+| How is CSV export protected? | Administrator authorization controls access. CSV cells are escaped and formula-like text receives a safe prefix for spreadsheet readers. |
+| What does the QR code reveal? | It links to a public verification endpoint using an opaque ticket token. The endpoint returns validity and screening and seat details. Customer and payment data stay in protected views. |
+| How do changes reach the customer website? | Public and admin APIs read the same underlying records. Movie updates appear in the catalogue and featured carousel. Screening and seat availability changes appear in the booking flow as customers request those views. |
+
+## Booking cancellation and filter toolbar
+
+| Question | Answer |
+| --- | --- |
+| Who can cancel a booking? | The owner can cancel a confirmed booking up to and including exactly two hours before the screening. The database checks the cutoff after the transaction acquires its lock. |
+| How is a second refund prevented? | The cancellation and refund are written together. A concurrent request sees the cancelled state after the first transaction commits and receives a conflict response. |
+| How are seats released while keeping a receipt? | The booking seat rows keep their labels and prices. Setting the release timestamp removes those rows from the partial unique index so the next customer can book those seats. The original payment and booking remain in history. |
+| Why can a revenue report show a negative value? | The payment counts on the successful charge date and its refund counts on the cancellation date. A period can contain the refund for a booking paid in a previous period. |
+| How does an old PDF become invalid? | Its QR token still identifies the booking. Public verification reads the current cancelled status. It omits private customer and refund details. |
+| What is a draft filter? | The advanced panel keeps changes in the panel until Apply Filters is selected. Search and sort act independently, and the list and exports use applied values. |

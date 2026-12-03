@@ -8,11 +8,12 @@ class ApiClientError extends Error {
 
 async function apiRequest(endpoint, options = {}) {
   const { headers = {}, ...rest } = options;
+  const isFormData = typeof FormData !== 'undefined' && rest.body instanceof FormData;
 
   const response = await fetch(`/api${endpoint}`, {
     credentials: 'include',
     headers: {
-      'Content-Type': 'application/json',
+      ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
       'X-Requested-With': 'XMLHttpRequest',
       ...headers,
     },

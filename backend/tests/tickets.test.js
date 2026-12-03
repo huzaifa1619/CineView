@@ -230,8 +230,13 @@ describe('Module 6 — Digital Tickets, QR Verification, PDF & Booking History A
     assert.equal(vValid.status, 200);
     assert.equal(vValid.body.verification.status, 'valid');
     assert.equal(vValid.body.verification.bookingReference, upcomingRef);
-    assert.equal(vValid.body.verification.customerName, undefined);
-    assert.equal(vValid.body.verification.totalAmount, undefined);
+    assert.deepEqual(Object.keys(vValid.body.verification).sort(), [
+      'bookingReference', 'cinemaName', 'hallName', 'hallType', 'message',
+      'movieTitle', 'screeningEndTime', 'screeningFormat', 'seats', 'startTime', 'status',
+    ]);
+    for (const seat of vValid.body.verification.seats) {
+      assert.deepEqual(Object.keys(seat).sort(), ['categoryName', 'rowLabel', 'seatNumber']);
+    }
 
     // Public QR verification: expired screening returns status 'expired'
     const vExp = await request('GET', '/api/tickets/verify/abcdef0123456789abcdef0123456789abcdef0123456789');

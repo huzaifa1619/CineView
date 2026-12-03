@@ -45,7 +45,10 @@ export default function LoginPage() {
     try {
       const data = await loginUser({ email: form.email, password: form.password });
       login(data.user);
-      navigate(redirectTo, { replace: true });
+      const hasExplicitRedirect = Boolean(params.get('redirect'));
+      const destination =
+        !hasExplicitRedirect && data.user?.role === 'admin' ? '/admin/dashboard' : redirectTo;
+      navigate(destination, { replace: true });
     } catch (err) {
       if (err.errors) {
         setErrors(err.errors);

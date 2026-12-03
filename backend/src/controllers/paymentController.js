@@ -1,5 +1,6 @@
 'use strict';
 const paymentService = require('../services/paymentService');
+const bookingCancellationService = require('../services/bookingCancellationService');
 
 async function getCheckoutSummary(req, res, next) {
   try {
@@ -45,6 +46,15 @@ async function simulatePayment(req, res, next) {
   }
 }
 
+async function cancelBooking(req, res, next) {
+  try {
+    const cancellation = await bookingCancellationService.cancelBooking(req.params.bookingReference, req.user.id);
+    return res.json({ success: true, ...cancellation });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 async function getBookingByReference(req, res, next) {
   try {
     const { bookingReference } = req.params;
@@ -59,4 +69,5 @@ module.exports = {
   getCheckoutSummary,
   simulatePayment,
   getBookingByReference,
+  cancelBooking,
 };

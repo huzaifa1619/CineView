@@ -14,7 +14,11 @@ node_modules/
 dist/
 build/
 **/dist/
+backend/uploads/
 **/build/
+
+# Local database backups
+backups/
 
 # Logs
 logs/

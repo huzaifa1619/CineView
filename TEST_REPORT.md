@@ -1,4 +1,63 @@
-# Test Report — CineView (Modules 1–6)
+# Test Report — CineView (Modules 1–7)
+
+## Module 7 acceptance — 2026-12-03
+
+The user approved Module 7 and its refinements after manual testing. Module 8 remains pending.
+
+| Release check | Result |
+| --- | --- |
+| Backend regression on `cineview_test` | 77 passed, 0 failed, 0 skipped |
+| Customer Chromium regression | 68 passed, 0 failed |
+| Administrator Chromium regression | 17 workflow groups passed, 0 failed |
+| Dedicated trailer Chromium regression | 2 mocked workflow groups passed |
+| Frontend production build | Passed |
+| Git staged diff and object integrity | Passed |
+
+The trailer regression checks loading, restricted and invalid URL fallbacks, retry, and dismissal. The approved screenshots preserve earlier live YouTube playback and the owner-restricted fallback. The release regression used the mocked player for repeatability.
+
+### Ticket cancellation and admin filter refinement
+
+Migration 010 is applied to `cineview_test` and `cineview`. Before applying it to development, a PostgreSQL backup was restored to a separate instance and compared against all 17 source tables. Verification after migration confirmed the cancellation and refund fields, partial occupied-seat index, and payment and refund event view. The existing records and uploaded artwork matched their pre-migration fingerprints.
+
+The full backend run passed **77 tests** with zero failures or skips. The cancellation regression checked the inclusive two-hour cutoff to microsecond precision, late and completed bookings, guest and cross-account access, concurrent cancellation, refund amount, preservation of seat and payment snapshots, seat availability and rebooking, invalid digital ticket and PDF requests, public QR cancellation, admin history and occupancy, and dashboard, report and CSV amounts when the charge and refund fall on different Pakistan calendar dates.
+
+The production frontend build and `git diff --check` passed. All **68 customer Chromium checks** across Modules 1–6 and **17 administrator Chromium workflow groups** passed. Both runners removed their temporary fixtures. Browser runs use the real test API and temporary accounts and screenings. The homepage and movie-details modal checks use an isolated YouTube player fixture because the Chromium test environment experienced connection resets from YouTube. Those checks cover CineView's modal controls.
+
+The administrator run verified cancellation from My Bookings, the confirmation option in Booking Details, public QR invalidation, and the updated admin booking dialog. It also verified staged filters, applied counts, search, sort, dependent halls, pagination, filtered exports, empty results, and desktop, tablet and mobile layouts. The `--refinement-screenshots` option produced 12 Chromium captures named `refinement-*.png` in `docs/screenshots/`.
+
+## Module 7 Phase E regression before subsequent refinements
+
+The application was exercised locally using PostgreSQL, Express, the Vite production preview, and Chromium. Before any mutation suite, the active PostgreSQL connection was checked for `cineview_test` on loopback. The browser runners start their own local API and preview servers and isolate uploads, downloads and generated test artifacts. They remove their fixtures on completion.
+
+- Backend suite: **70 passed, 0 failed, 0 skipped**. Phase E added assertions to the existing report and ticket tests. The single-hall fixture checks both the hall and overall occupancy against the database-derived rate. Public ticket verification and seat payloads have explicit checks on the permitted fields.
+- Migration 008 was present on both databases. Its columns, hall category pricing table and three indexes were present. The unique booking seat constraint and the active showtime overlap exclusion constraint were present.
+- Production frontend build: **passed**.
+
+| Browser scope | Passed | Failed | Skipped |
+| --- | ---: | ---: | ---: |
+| Module 1, authentication | 11 | 0 | 0 |
+| Module 2, homepage and catalogue | 9 | 0 | 0 |
+| Module 3, movie details and showtimes | 10 | 0 | 0 |
+| Module 4, seats and reservations | 11 | 0 | 0 |
+| Module 5, checkout and simulated payment | 13 | 0 | 0 |
+| Module 6, bookings, PDF and QR | 14 | 0 | 0 |
+| **Modules 1–6 total** | **68** | **0** | **0** |
+| Module 7, Phase C replay | 11 groups | 0 | 0 |
+| Module 7, Phase D workflow replay | 8 groups | 0 | 0 |
+| Module 7, Phase E refinements | 5 groups | 0 | 0 |
+| **Module 7 total** | **24 groups** | **0** | **0** |
+
+The first customer run found that a Module 6 assertion expected the previous scrolled mobile backdrop. The updated check verifies the glass logo matches the adjacent control pill while the fixed header remains transparent. The Module 6 PDF verification uses the suite's temporary download folder and preserves the documentation sample.
+
+Initial admin replays exposed stale row targets during filter changes, a browser-specific alignment keyword, and screenshot scrolling before the CSV action. The runner now waits for the filtered data, checks rendered card geometry, and captures the reports screenshot after checking the download.
+
+The Phase C replay used the original browser harness with the navigation expectation updated for all seven sections and screenshot capture disabled. It exercised Dashboard, Movies, Cinemas, Halls and Seating workflows against real application data. The persistent administrator runner covers the Phase D workflow groups and Phase E role entry, sticky logo, modal, email, report and responsive checks.
+
+The admin runner checked all seven sections at 390, 820 and 1600 px and found no unexpected console errors or uncaught page errors. The user dialog and showtime form were exercised on mobile. Screenshot inspection used the isolated browser fixtures. Deployment and other browsers were outside this local regression.
+
+Read-only fingerprints checked 12 application tables on `cineview` before and after testing. Migration 008 and both integrity constraints remained intact. The backend movie tests re-upsert the seeded catalogue in `cineview_test`. The authentication suite now removes its registration and role-test accounts using their exact addresses. The two accounts left by earlier Phase E runs were removed by verified test-fixture ID in `cineview_test`.
+
+The summaries below retain the earlier Modules 1–6 evidence. Their detailed lists reflect the original runs.
 
 ## Summary
 

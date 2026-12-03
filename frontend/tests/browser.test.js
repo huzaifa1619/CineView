@@ -7,11 +7,8 @@
 import puppeteer from 'puppeteer';
 import path from 'path';
 import fs from 'fs';
-import { fileURLToPath } from 'url';
+import { BASE, SCREENSHOTS_DIR, testEmail as fixtureEmail, prepareTrailerModalTest } from './browserEnv.js';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const BASE = 'http://localhost:5173';
-const SCREENSHOTS_DIR = path.resolve(__dirname, '../../docs/screenshots');
 fs.mkdirSync(SCREENSHOTS_DIR, { recursive: true });
 
 async function sleep(ms) {
@@ -30,6 +27,7 @@ async function runTests() {
 
   try {
     const page = await browser.newPage();
+    await prepareTrailerModalTest(page);
     await page.setViewport({ width: 1280, height: 800 });
 
     page.on('pageerror', (err) => pageErrors.push(err.message));
@@ -141,7 +139,7 @@ async function runTests() {
     }
     const redirectedWithShowtime = page.url().includes('/login?redirect=') && page.url().includes('showtimeId');
 
-    const testEmail = `browser_m2_${Date.now()}@example.com`;
+    const testEmail = fixtureEmail(`browser_m2_${Date.now()}`);
     const signupLink = await page.$('a[href^="/signup"]');
     await signupLink.click();
     await sleep(400);

@@ -7,15 +7,13 @@ const path = require('path');
 require('dotenv').config({ path: path.resolve(__dirname, '../../../.env') });
 
 const db = require('../config/db');
+const { saveShowtimePrices, withScreeningTransaction } = require('../services/screeningIntegrity');
 
 const CATEGORIES = [
   { name: 'Standard', slug: 'standard', color_hex: '#6B7280', display_order: 1 },
   { name: 'Premium',  slug: 'premium',  color_hex: '#D97706', display_order: 2 },
   { name: 'VIP',      slug: 'vip',      color_hex: '#7C3AED', display_order: 3 },
 ];
-
-const BASE_PRICES = { standard: 1000, premium: 1500, vip: 2000 };
-const AISLE_AFTER_COL = 7; // seats 1-7 | aisle | 8-N
 
 function rowIndexToLabel(idx) {
   return String.fromCharCode(65 + idx); // 0=A, 1=B …
@@ -28,14 +26,14 @@ function categoryForRow(rowIdx, totalRows) {
   return 'vip';
 }
 
-async function run() {
+async function seedMissingSeatsAndPrices(client) {
   const isTest = process.env.NODE_ENV === 'test';
   console.log(`[seedSeats] target DB: ${isTest ? 'cineview_test' : 'cineview'}`);
 
   // 1. Upsert seat categories
   const catIds = {};
   for (const cat of CATEGORIES) {
-    const res = await db.query(
+    const res = await client.query(
       `INSERT INTO seat_categories (name, slug, color_hex, display_order)
          VALUES ($1, $2, $3, $4)
          ON CONFLICT (slug) DO UPDATE
@@ -49,8 +47,10 @@ async function run() {
   console.log('[seedSeats] seat_categories upserted:', catIds);
 
   // 2. For each active hall, generate hall_seats
-  const hallsRes = await db.query(
-    `SELECT id, name, total_rows, total_cols FROM cinema_halls WHERE is_active = TRUE ORDER BY id`
+  const hallsRes = await client.query(
+    `SELECT h.id, h.total_rows, h.total_cols FROM cinema_halls h
+      WHERE h.is_active AND NOT EXISTS (SELECT 1 FROM hall_seats hs WHERE hs.hall_id = h.id)
+      ORDER BY h.id`
   );
   const halls = hallsRes.rows;
   console.log(`[seedSeats] seeding ${halls.length} halls`);
@@ -70,9 +70,6 @@ async function run() {
       const catId    = catIds[catSlug];
 
       for (let c = 1; c <= cols; c++) {
-        const isAisle = (c === AISLE_AFTER_COL + 1); // col 8 is the aisle gap marker — skip
-        // We place seats 1..AISLE_AFTER_COL then AISLE_AFTER_COL+1..cols
-        // grid_col mirrors seat_number
         values.push(`($${p},$${p+1},$${p+2},$${p+3},$${p+4},$${p+5},$${p+6})`);
         params.push(hall.id, catId, rowLabel, c, r + 1, c, false);
         p += 7;
@@ -82,7 +79,7 @@ async function run() {
 
     if (values.length === 0) continue;
 
-    await db.query(
+    await client.query(
       `INSERT INTO hall_seats
          (hall_id, category_id, row_label, seat_number, grid_row, grid_col, is_aisle)
        VALUES ${values.join(',')}
@@ -93,7 +90,7 @@ async function run() {
   console.log(`[seedSeats] hall_seats inserted (or already existed): up to ${totalSeatsInserted}`);
 
   // 3. Seed showtime_seat_prices for every future active showtime
-  const showtimesRes = await db.query(
+  const showtimesRes = await client.query(
     `SELECT s.id, ch.id AS hall_id
        FROM showtimes s
        JOIN cinema_halls ch ON ch.id = s.hall_id
@@ -104,23 +101,15 @@ async function run() {
   console.log(`[seedSeats] seeding prices for ${showtimes.length} showtimes`);
 
   for (const st of showtimes) {
-    for (const [slug, price] of Object.entries(BASE_PRICES)) {
-      const catId = catIds[slug];
-      await db.query(
-        `INSERT INTO showtime_seat_prices (showtime_id, category_id, price)
-           VALUES ($1, $2, $3)
-           ON CONFLICT (showtime_id, category_id) DO UPDATE SET price = EXCLUDED.price`,
-        [st.id, catId, price]
-      );
-    }
+    await saveShowtimePrices(client, st.id, st.hall_id, null, { replace: false });
   }
   console.log('[seedSeats] showtime_seat_prices done');
 
-  await db.pool.end();
-  console.log('[seedSeats] complete ✓');
 }
 
-run().catch((err) => {
-  console.error('[seedSeats] ERROR:', err.message);
-  process.exit(1);
-});
+withScreeningTransaction(seedMissingSeatsAndPrices)
+  .finally(() => db.pool.end())
+  .catch((err) => {
+    console.error('[seedSeats] ERROR:', err.message);
+    process.exitCode = 1;
+  });

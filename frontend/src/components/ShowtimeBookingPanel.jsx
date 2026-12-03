@@ -413,7 +413,7 @@ export default function ShowtimeBookingPanel({ movie, onContinue }) {
                     className="block text-[11px] font-medium mt-0.5 truncate"
                     style={{ color: '#A3A3A3' }}
                   >
-                    {st.hallType}
+                    {st.screeningFormat ?? st.hallType}
                   </span>
                 </button>
               );
@@ -429,7 +429,7 @@ export default function ShowtimeBookingPanel({ movie, onContinue }) {
             <span>
               Selected:{' '}
               <strong className="text-white">{formatShowtimeTime(selectedShowtime.startTime)}</strong>{' '}
-              &bull; {selectedShowtime.hallName} &bull; {selectedShowtime.hallType}
+              &bull; {selectedShowtime.hallName} &bull; {selectedShowtime.screeningFormat ?? selectedShowtime.hallType}
             </span>
           ) : (
             <span>Select a location, cinema, date, and showtime to continue.</span>

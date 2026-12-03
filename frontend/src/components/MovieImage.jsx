@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 
 const FALLBACK_IMAGE = '/images/movies/fallback-poster.svg';
 
-export default function MovieImage({ src, alt, className = '', eager = false }) {
+export default function MovieImage({ src, alt, className = '', eager = false, style, imageRef, draggable }) {
   const [imgSrc, setImgSrc] = useState(src || FALLBACK_IMAGE);
 
   useEffect(() => {
@@ -11,6 +11,7 @@ export default function MovieImage({ src, alt, className = '', eager = false }) 
 
   return (
     <img
+      ref={imageRef}
       src={imgSrc}
       alt={alt}
       loading={eager ? 'eager' : 'lazy'}
@@ -21,6 +22,8 @@ export default function MovieImage({ src, alt, className = '', eager = false }) 
         }
       }}
       className={className}
+      style={style}
+      draggable={draggable}
     />
   );
 }

@@ -8,18 +8,6 @@ const ApiError = require('../utils/ApiError');
  * Status: 'available' | 'booked' | 'locked' | 'mine'
  */
 async function getHallSeatsWithAvailability(showtimeId, currentUserId = null) {
-  // Expire stale reservations first (best-effort)
-  await db.query(
-    `WITH expired AS (
-       UPDATE seat_reservations
-          SET status = 'expired', updated_at = NOW()
-        WHERE status = 'active' AND expires_at < NOW()
-       RETURNING id
-     )
-     DELETE FROM reservation_seats
-      WHERE reservation_id IN (SELECT id FROM expired)`
-  );
-
   // Validate showtime
   const stRes = await db.query(
     `SELECT s.id, s.hall_id, s.start_time, s.is_active,
@@ -65,11 +53,11 @@ async function getHallSeatsWithAvailability(showtimeId, currentUserId = null) {
      LEFT JOIN showtime_seat_prices ssp
        ON ssp.showtime_id = $1 AND ssp.category_id = hs.category_id
      LEFT JOIN booking_seats bs
-       ON bs.seat_id = hs.id AND bs.showtime_id = $1
+       ON bs.seat_id = hs.id AND bs.showtime_id = $1 AND bs.released_at IS NULL
      LEFT JOIN reservation_seats rs
        ON rs.seat_id = hs.id AND rs.showtime_id = $1
      LEFT JOIN seat_reservations sr
-       ON sr.id = rs.reservation_id AND sr.status IN ('active', 'confirmed')
+       ON sr.id = rs.reservation_id AND (sr.status = 'confirmed' OR (sr.status = 'active' AND sr.expires_at > NOW()))
      WHERE hs.hall_id = $2 AND hs.is_active = TRUE
      ORDER BY hs.grid_row ASC, hs.grid_col ASC`,
     [showtimeId, hallId]

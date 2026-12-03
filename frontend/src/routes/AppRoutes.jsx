@@ -1,4 +1,4 @@
-import { Routes, Route } from 'react-router-dom';
+import { Navigate, Outlet, Routes, Route } from 'react-router-dom';
 import HomePage from '../pages/HomePage';
 import MoviesPage from '../pages/MoviesPage';
 import MovieDetailsPage from '../pages/MovieDetailsPage';
@@ -10,6 +10,13 @@ import BookingConfirmationPage from '../pages/BookingConfirmationPage';
 import MyBookingsPage from '../pages/MyBookingsPage';
 import DigitalTicketPage from '../pages/DigitalTicketPage';
 import VerifyTicketPage from '../pages/VerifyTicketPage';
+import AdminDashboardPage from '../pages/admin/AdminDashboardPage';
+import AdminMoviesPage from '../pages/admin/AdminMoviesPage';
+import AdminCinemasPage from '../pages/admin/AdminCinemasPage';
+import AdminShowtimesPage from '../pages/admin/AdminShowtimesPage';
+import AdminBookingsPage from '../pages/admin/AdminBookingsPage';
+import AdminUsersPage from '../pages/admin/AdminUsersPage';
+import AdminReportsPage from '../pages/admin/AdminReportsPage';
 import ProtectedRoute from '../components/ProtectedRoute';
 
 export default function AppRoutes() {
@@ -72,6 +79,24 @@ export default function AppRoutes() {
         }
       />
       <Route path="/verify-ticket/:token" element={<VerifyTicketPage />} />
+
+      <Route
+        path="/admin"
+        element={
+          <ProtectedRoute requiredRole="admin">
+            <Outlet />
+          </ProtectedRoute>
+        }
+      >
+        <Route index element={<Navigate to="dashboard" replace />} />
+        <Route path="dashboard" element={<AdminDashboardPage />} />
+        <Route path="movies" element={<AdminMoviesPage />} />
+        <Route path="cinemas" element={<AdminCinemasPage />} />
+        <Route path="showtimes" element={<AdminShowtimesPage />} />
+        <Route path="bookings" element={<AdminBookingsPage />} />
+        <Route path="users" element={<AdminUsersPage />} />
+        <Route path="reports" element={<AdminReportsPage />} />
+      </Route>
 
       {/* Catch-all 404 */}
       <Route

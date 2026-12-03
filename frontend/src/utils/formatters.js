@@ -1,3 +1,9 @@
+const occupancyNumber = new Intl.NumberFormat('en-PK', { maximumFractionDigits: 1 });
+
+export function formatOccupancy(rate, capacity) {
+  return rate == null || capacity === 0 ? '—' : `${occupancyNumber.format(rate)}%`;
+}
+
 export function formatDuration(minutes) {
   if (!Number.isFinite(Number(minutes)) || Number(minutes) <= 0) return '—';
   const total = Number(minutes);

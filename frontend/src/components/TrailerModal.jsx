@@ -1,5 +1,51 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { X, Film, ExternalLink } from 'lucide-react';
+import { parseYouTubeTrailer } from '../../../shared/youtubeTrailer.mjs';
+import TrailerArtwork from './TrailerArtwork';
+import YouTubeTrailerFrame from './YouTubeTrailerFrame';
+
+function WatchLink({ trailer, className }) {
+  return (
+    <a href={trailer.watchUrl} target="_blank" rel="noopener noreferrer"
+      className={`inline-flex items-center gap-1.5 ${className}`}>
+      Open on YouTube <ExternalLink size={13} aria-hidden="true" />
+    </a>
+  );
+}
+
+function TrailerContent({ movie }) {
+  const trailer = parseYouTubeTrailer(movie.trailerUrl);
+  const [failure, setFailure] = useState(null);
+  const unavailable = !trailer || failure !== null;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="relative w-full aspect-video rounded-xl overflow-hidden bg-black">
+        {unavailable ? (
+          <TrailerArtwork movie={movie}>
+            <p role="status" data-youtube-error={failure ?? 'invalid'} className="text-sm font-semibold text-white sm:text-base">
+              Trailer unavailable for embedded playback
+            </p>
+            {trailer ? (
+              <div className="mt-3 flex flex-wrap justify-center gap-2 text-xs font-semibold">
+                <button type="button" onClick={() => setFailure(null)} className="cv-btn-primary rounded-full px-3 py-2">
+                  Retry
+                </button>
+                <WatchLink trailer={trailer} className="rounded-full border border-white/25 px-3 py-2 text-white hover:bg-white/15" />
+              </div>
+            ) : <p className="mt-2 text-xs text-neutral-300">The saved YouTube link is invalid.</p>}
+          </TrailerArtwork>
+        ) : <YouTubeTrailerFrame movie={movie} trailer={trailer} onUnavailable={setFailure} />}
+      </div>
+      {trailer && (
+        <div className="flex min-h-4 flex-wrap items-center justify-between gap-2 text-xs text-neutral-400">
+          <span>{unavailable ? 'You can still open this video on YouTube.' : 'Playback requires an active internet connection.'}</span>
+          {!unavailable && <WatchLink trailer={trailer} className="font-medium text-white hover:text-[#FF2632] transition-colors" />}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function TrailerModal({ movie, onClose }) {
   useEffect(() => {
@@ -12,10 +58,6 @@ export default function TrailerModal({ movie, onClose }) {
   }, [movie, onClose]);
 
   if (!movie) return null;
-
-  const watchUrl = movie.trailerUrl
-    ? movie.trailerUrl.replace('/embed/', '/watch?v=')
-    : null;
 
   return (
     <div
@@ -52,28 +94,7 @@ export default function TrailerModal({ movie, onClose }) {
 
         <div className="p-6">
           {movie.trailerUrl ? (
-            <div className="flex flex-col gap-4">
-              <div className="relative w-full aspect-video rounded-xl overflow-hidden bg-black">
-                <iframe
-                  src={`${movie.trailerUrl}?autoplay=1&rel=0`}
-                  title={`${movie.title} trailer`}
-                  className="w-full h-full border-0"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
-                />
-              </div>
-              <div className="flex items-center justify-between text-xs text-neutral-400">
-                <span>Playback requires an active internet connection for YouTube embeds.</span>
-                <a
-                  href={watchUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 font-medium text-white hover:text-[#FF2632] transition-colors"
-                >
-                  Open on YouTube <ExternalLink size={13} />
-                </a>
-              </div>
-            </div>
+            <TrailerContent key={`${movie.id}:${movie.trailerUrl}`} movie={movie} />
           ) : (
             <div className="py-12 px-4 text-center flex flex-col items-center gap-3">
               <div

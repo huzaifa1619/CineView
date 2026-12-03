@@ -54,6 +54,14 @@ const STATUS_META = {
     bg: 'rgba(239, 68, 68, 0.14)',
     border: 'rgba(239, 68, 68, 0.5)',
   },
+  cancelled: {
+    title: 'Cancelled Ticket',
+    badge: 'Not Valid for Admission',
+    icon: XCircle,
+    color: '#EF4444',
+    bg: 'rgba(239, 68, 68, 0.14)',
+    border: 'rgba(239, 68, 68, 0.5)',
+  },
   invalid: {
     title: 'Invalid Ticket',
     badge: 'Unrecognized QR',
@@ -189,7 +197,7 @@ export default function VerifyTicketPage() {
                   <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/10">
                     <span className="inline-flex items-center gap-1.5 text-neutral-400">
                       <Armchair size={14} className="text-[#E50914]" />
-                      Confirmed Seats
+                          {statusKey === 'cancelled' ? 'Previously booked seats' : 'Confirmed Seats'}
                     </span>
                     <div className="flex flex-wrap justify-end gap-1.5">
                       {verification.seats?.map((s, i) => (

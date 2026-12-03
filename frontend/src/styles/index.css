@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 :root {
+  --cv-font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --cv-bg-primary: #080808;
   --cv-bg-secondary: #121212;
   --cv-accent: #E50914;
@@ -16,7 +17,7 @@ html,
 body {
   background-color: var(--cv-bg-primary);
   color: var(--cv-text-primary);
-  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: var(--cv-font-family);
   min-height: 100vh;
 }
 

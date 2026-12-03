@@ -15,11 +15,8 @@
 import puppeteer from 'puppeteer';
 import path from 'path';
 import fs from 'fs';
-import { fileURLToPath } from 'url';
+import { BASE, SCREENSHOTS_DIR, testEmail as fixtureEmail } from './browserEnv.js';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const BASE = 'http://localhost:5173';
-const SCREENSHOTS_DIR = path.resolve(__dirname, '../../docs/screenshots');
 fs.mkdirSync(SCREENSHOTS_DIR, { recursive: true });
 
 function sleep(ms) {
@@ -86,8 +83,8 @@ async function runTests() {
     attachErrorListeners(pageB);
 
     const ts = Date.now();
-    await signupFreshUser(pageA, `browser_m5_a_${ts}@example.com`, 'Module5 UserA');
-    await signupFreshUser(pageB, `browser_m5_b_${ts}@example.com`, 'Module5 UserB');
+    await signupFreshUser(pageA, fixtureEmail(`browser_m5_a_${ts}`), 'Module5 UserA');
+    await signupFreshUser(pageB, fixtureEmail(`browser_m5_b_${ts}`), 'Module5 UserB');
 
     // Account A picks first now_showing movie & first showtime (and verify ScrollToTop from scrolled homepage)
     await pageA.goto(BASE, { waitUntil: 'networkidle0' });

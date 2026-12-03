@@ -8,6 +8,7 @@ function toSafeUser(row) {
     fullName: row.full_name,
     email: row.email,
     role: row.role,
+    isActive: row.is_active !== false,
     createdAt: row.created_at,
   };
 }
@@ -28,7 +29,7 @@ async function registerUser({ fullName, email, password }) {
   const result = await db.query(
     `INSERT INTO users (full_name, email, password_hash, role)
      VALUES ($1, $2, $3, 'user')
-     RETURNING id, full_name, email, role, created_at`,
+     RETURNING id, full_name, email, role, is_active, created_at`,
     [fullName, email, passwordHash]
   );
 
@@ -37,7 +38,7 @@ async function registerUser({ fullName, email, password }) {
 
 async function authenticateUser({ email, password }) {
   const result = await db.query(
-    `SELECT id, full_name, email, password_hash, role, created_at
+    `SELECT id, full_name, email, password_hash, role, is_active, created_at
      FROM users
      WHERE LOWER(email) = LOWER($1)
      LIMIT 1`,
@@ -54,12 +55,16 @@ async function authenticateUser({ email, password }) {
     throw new ApiError(401, 'Invalid email or password.');
   }
 
+  if (user.is_active === false) {
+    throw new ApiError(403, 'Your account has been deactivated. Please contact support.');
+  }
+
   return toSafeUser(user);
 }
 
 async function getUserById(id) {
   const result = await db.query(
-    `SELECT id, full_name, email, role, created_at
+    `SELECT id, full_name, email, role, is_active, created_at
      FROM users
      WHERE id = $1
      LIMIT 1`,
@@ -67,7 +72,7 @@ async function getUserById(id) {
   );
 
   const user = result.rows[0];
-  if (!user) {
+  if (!user || user.is_active === false) {
     return null;
   }
 

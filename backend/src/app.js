@@ -4,6 +4,7 @@ const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
 
 const env = require('./config/env');
+const { UPLOADS_ROOT } = require('./utils/localArtwork');
 const csrfProtection = require('./middleware/csrfMiddleware');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
 const authRoutes = require('./routes/authRoutes');
@@ -24,7 +25,7 @@ const requireAuth = require('./middleware/authMiddleware');
 
 const app = express();
 
-app.use(helmet());
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(
   cors({
     origin: env.CLIENT_URL,
@@ -33,6 +34,9 @@ app.use(
 );
 app.use(express.json({ limit: '100kb' }));
 app.use(cookieParser());
+
+// Serve locally uploaded artwork persistently
+app.use('/uploads', express.static(UPLOADS_ROOT));
 app.use('/api', csrfProtection);
 
 app.use('/api/health', healthRoutes);

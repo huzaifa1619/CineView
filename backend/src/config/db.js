@@ -33,8 +33,24 @@ async function checkConnection() {
   return result.rows[0]?.ok === 1;
 }
 
+async function withReadSnapshot(read) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    const result = await read(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 module.exports = {
   pool,
   query,
   checkConnection,
+  withReadSnapshot,
 };

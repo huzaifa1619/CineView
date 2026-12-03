@@ -5,8 +5,8 @@
  */
 
 import puppeteer from 'puppeteer';
+import { BASE, testEmail as fixtureEmail } from './browserEnv.js';
 
-const BASE = 'http://localhost:5173';
 
 async function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
@@ -81,7 +81,7 @@ async function runTests() {
     });
 
     // 5. Signup redirects to intended /booking destination
-    const testEmail = `browser_m1_${Date.now()}@example.com`;
+    const testEmail = fixtureEmail(`browser_m1_${Date.now()}`);
     await page.goto(`${BASE}/signup?redirect=%2Fbooking`, { waitUntil: 'networkidle0' });
     await page.type('input[type="text"]', 'Module1 Tester');
     await page.type('input[type="email"]', testEmail);

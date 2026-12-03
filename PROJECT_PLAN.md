@@ -23,10 +23,12 @@
 | 4 | Interactive Seat Selection & Reservation System | ✅ Complete |
 | 5 | Ticket Booking and Simulated Payment | ✅ Complete |
 | 6 | User Dashboard and Digital Tickets | ✅ Complete |
-| 7 | Admin Dashboard | Pending |
-| 8 | Integration Testing | Pending |
-| 9 | 3D Cinema Environment | Pending |
-| 10 | 3D Seat Preview Integration | Pending |
+| 7 | Administrator portal, analytics and customer ticket cancellation | ✅ Complete and user-approved |
+| 8 | Interactive 3D auditorium | Pending |
+| Later | 3D seat preview integration | Pending |
+| Later | System-wide integration and release testing | Pending |
+
+Module 7 delivers protected admin routes and a customer-site profile entry, the dashboard, catalogue and artwork management, cinema and seat layouts, showtime scheduling, booking and ticket review, account controls, and reporting with CSV exports.
 
 ## Color Design System
 
@@ -48,10 +50,11 @@
 ### Planned (Modules 2–8)
 - `movies`, `genres`, `movie_genres`
 - `cinemas`, `cinema_halls`
-- `seats` (with `position_x/y/z` for future 3D)
+- `hall_seats`, `seat_categories`, `seat_reservations`, and reservation items
 - `showtimes`
 - `bookings`, `booking_seats`
 - `payments`
+- `hall_category_prices` and `showtime_seat_prices`
 
 ## Security Decisions
 
@@ -70,4 +73,4 @@
 - `AuthContext` and `useAuth` hook provide global authentication state.
 - `getSafeRedirectPath()` validates all redirect targets to prevent open-redirect attacks.
 - `ProtectedRoute` component wraps any route requiring authentication.
-- JWT limitation: tokens cannot be individually revoked before expiry. Logout clears the client cookie only. Mitigation: short 1-day expiry. Token revocation list planned for Module 6.
+- JWT limitation: tokens cannot be individually revoked before expiry. Logout clears the client cookie only. Mitigation: short 1-day expiry. Protected requests check whether the account is still active on the server.

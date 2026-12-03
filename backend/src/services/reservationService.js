@@ -1,16 +1,32 @@
 'use strict';
 const db = require('../config/db');
 const ApiError = require('../utils/ApiError');
+const { lockScreeningWrites, requireBookableScreening } = require('./screeningIntegrity');
 
 const MAX_SEATS = 6;
 const HOLD_MINUTES = 5;
 
-async function expireOldReservations() {
-  await db.query(
+async function expireOldReservations(conn) {
+  if (!conn) {
+    const client = await db.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await lockScreeningWrites(client);
+      await expireOldReservations(client);
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+    return;
+  }
+  await conn.query(
     `WITH expired AS (
        UPDATE seat_reservations
           SET status = 'expired', updated_at = NOW()
-        WHERE status = 'active' AND expires_at < NOW()
+        WHERE status = 'active' AND expires_at <= clock_timestamp()
        RETURNING id
      )
      DELETE FROM reservation_seats
@@ -22,12 +38,12 @@ async function expireOldReservations() {
  * Returns the full reservation with seat + category + price detail.
  * Throws 404 / 403 as appropriate.
  */
-async function getReservation(reservationId, userId) {
-  await expireOldReservations();
+async function getReservation(reservationId, userId, conn = db) {
+  if (conn === db) await expireOldReservations();
 
-  const resRes = await db.query(
+  const resRes = await conn.query(
     `SELECT sr.id, sr.user_id, sr.showtime_id, sr.status, sr.expires_at, sr.created_at,
-            s.start_time, s.end_time,
+            s.start_time, s.end_time, s.screening_format,
             ch.name AS hall_name, ch.hall_type,
             c.name  AS cinema_name, c.city AS cinema_city,
             m.id    AS movie_id, m.title AS movie_title,
@@ -53,7 +69,7 @@ async function getReservation(reservationId, userId) {
   const res = resRes.rows[0];
   if (res.user_id !== userId) throw new ApiError(403, 'Access denied.');
 
-  const seatsRes = await db.query(
+  const seatsRes = await conn.query(
     `SELECT rs.id, rs.seat_id, rs.price_paid,
             hs.row_label, hs.seat_number,
             sc.id   AS category_id,
@@ -98,6 +114,7 @@ async function getReservation(reservationId, userId) {
       endTime: res.end_time,
       hallName: res.hall_name,
       hallType: res.hall_type,
+      screeningFormat: res.screening_format,
       cinemaName: res.cinema_name,
       cinemaCity: res.cinema_city,
     },
@@ -122,39 +139,19 @@ async function createReservation(userId, showtimeId, seatIds) {
   if (seatIds.length > MAX_SEATS)
     throw new ApiError(400, `You can select a maximum of ${MAX_SEATS} seats.`);
 
-  await expireOldReservations();
-
   const client = await db.pool.connect();
   try {
     await client.query('BEGIN');
+    await lockScreeningWrites(client);
 
-    // Validate showtime
-    const stRes = await client.query(
-      `SELECT s.id, s.hall_id, s.start_time, s.is_active,
-              ch.is_active AS hall_active,
-              m.status     AS movie_status
-         FROM showtimes s
-         JOIN cinema_halls ch ON ch.id = s.hall_id
-         JOIN movies m        ON m.id  = s.movie_id
-        WHERE s.id = $1 LIMIT 1`,
-      [showtimeId]
-    );
-    if (stRes.rows.length === 0) throw new ApiError(404, 'Showtime not found.');
-    const st = stRes.rows[0];
-    if (!st.is_active || !st.hall_active)
-      throw new ApiError(400, 'Showtime is unavailable.');
-    if (st.movie_status !== 'now_showing')
-      throw new ApiError(400, 'Seat selection is only available for now-showing movies.');
-    if (new Date(st.start_time) <= new Date())
-      throw new ApiError(410, 'This showtime has already started.');
-
-    const hallId = st.hall_id;
+    await expireOldReservations(client);
+    const { hall_id: hallId } = await requireBookableScreening(client, showtimeId);
 
     // Lock seats FOR UPDATE — prevents concurrent reservations
     const seatRes = await client.query(
       `SELECT hs.id, hs.hall_id, hs.category_id, hs.row_label, hs.seat_number
          FROM hall_seats hs
-        WHERE hs.id = ANY($1::int[]) AND hs.hall_id = $2 AND hs.is_active = TRUE
+        WHERE hs.id = ANY($1::int[]) AND hs.hall_id = $2 AND hs.is_active = TRUE AND hs.is_aisle = FALSE
         FOR UPDATE`,
       [seatIds, hallId]
     );
@@ -163,7 +160,7 @@ async function createReservation(userId, showtimeId, seatIds) {
 
     // Check for existing active reservations or confirmed bookings on these seats
     const bookedRes = await client.query(
-      `SELECT seat_id FROM booking_seats WHERE seat_id = ANY($1::int[]) AND showtime_id = $2`,
+      `SELECT seat_id FROM booking_seats WHERE seat_id = ANY($1::int[]) AND showtime_id = $2 AND released_at IS NULL`,
       [seatIds, showtimeId]
     );
     if (bookedRes.rows.length > 0) {
@@ -240,12 +237,12 @@ async function addSeatsToReservation(reservationId, userId, seatIds) {
   if (!Array.isArray(seatIds) || seatIds.length === 0)
     throw new ApiError(400, 'At least one seat must be provided.');
 
-  await expireOldReservations();
-
   const client = await db.pool.connect();
   try {
     await client.query('BEGIN');
+    await lockScreeningWrites(client);
 
+    await expireOldReservations(client);
     // Validate reservation ownership and status
     const resRes = await client.query(
       `SELECT id, user_id, showtime_id, status, expires_at
@@ -268,16 +265,12 @@ async function addSeatsToReservation(reservationId, userId, seatIds) {
       throw new ApiError(400, `Cannot exceed ${MAX_SEATS} seats per reservation.`);
 
     // Lock seats
-    const hallRes = await client.query(
-      `SELECT s.hall_id FROM showtimes s WHERE s.id = $1 LIMIT 1`,
-      [res.showtime_id]
-    );
-    const hallId = hallRes.rows[0].hall_id;
+    const { hall_id: hallId } = await requireBookableScreening(client, res.showtime_id);
 
     const seatRes = await client.query(
       `SELECT hs.id, hs.category_id, hs.row_label, hs.seat_number
          FROM hall_seats hs
-        WHERE hs.id = ANY($1::int[]) AND hs.hall_id = $2 AND hs.is_active = TRUE
+        WHERE hs.id = ANY($1::int[]) AND hs.hall_id = $2 AND hs.is_active = TRUE AND hs.is_aisle = FALSE
         FOR UPDATE`,
       [seatIds, hallId]
     );
@@ -286,7 +279,7 @@ async function addSeatsToReservation(reservationId, userId, seatIds) {
 
     // Check confirmed bookings & active holds
     const bookedRes = await client.query(
-      `SELECT seat_id FROM booking_seats WHERE seat_id = ANY($1::int[]) AND showtime_id = $2`,
+      `SELECT seat_id FROM booking_seats WHERE seat_id = ANY($1::int[]) AND showtime_id = $2 AND released_at IS NULL`,
       [seatIds, res.showtime_id]
     );
     if (bookedRes.rows.length > 0)
@@ -323,7 +316,7 @@ async function addSeatsToReservation(reservationId, userId, seatIds) {
     }
 
     await client.query('COMMIT');
-    return getReservation(reservationId, userId);
+    return await getReservation(reservationId, userId, client);
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;
@@ -340,6 +333,7 @@ async function removeSeatFromReservation(reservationId, userId, seatId) {
   const client = await db.pool.connect();
   try {
     await client.query('BEGIN');
+    await lockScreeningWrites(client);
 
     const resRes = await client.query(
       `SELECT id, user_id, showtime_id, status FROM seat_reservations WHERE id = $1 FOR UPDATE`,
@@ -383,6 +377,7 @@ async function cancelReservation(reservationId, userId) {
   const client = await db.pool.connect();
   try {
     await client.query('BEGIN');
+    await lockScreeningWrites(client);
 
     const resRes = await client.query(
       `SELECT id, user_id, status FROM seat_reservations WHERE id = $1 FOR UPDATE`,

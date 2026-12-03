@@ -10,6 +10,10 @@ export async function fetchDigitalTicket(bookingReference) {
   });
 }
 
+export async function cancelCustomerBooking(bookingReference) {
+  return apiRequest(`/bookings/${encodeURIComponent(bookingReference)}/cancel`, { method: 'POST' });
+}
+
 export async function downloadTicketPdf(bookingReference) {
   const ref = String(bookingReference || '').trim().toUpperCase();
   const res = await fetch(`/api/bookings/${encodeURIComponent(ref)}/ticket/pdf`, {

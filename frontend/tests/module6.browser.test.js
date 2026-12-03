@@ -18,12 +18,11 @@ import path from 'path';
 import fs from 'fs';
 import { execFileSync } from 'child_process';
 import { fileURLToPath } from 'url';
+import { BASE, SCREENSHOTS_DIR, testEmail as fixtureEmail } from './browserEnv.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '../..');
-const BASE = 'http://localhost:5173';
-const SCREENSHOTS_DIR = path.resolve(ROOT, 'docs/screenshots');
-const DOWNLOADS_DIR = path.resolve(ROOT, 'docs/screenshots/_tmp_downloads');
+const DOWNLOADS_DIR = path.join(SCREENSHOTS_DIR, 'downloads');
 fs.mkdirSync(SCREENSHOTS_DIR, { recursive: true });
 fs.mkdirSync(DOWNLOADS_DIR, { recursive: true });
 
@@ -108,8 +107,8 @@ async function runTests() {
     }
 
     const ts = Date.now();
-    const emailA = `browser_m6_a_${ts}@example.com`;
-    const emailB = `browser_m6_b_${ts}@example.com`;
+    const emailA = fixtureEmail(`browser_m6_a_${ts}`);
+    const emailB = fixtureEmail(`browser_m6_b_${ts}`);
     await signupFreshUser(pageA, emailA, 'Module6 UserA');
     await signupFreshUser(pageB, emailB, 'Module6 UserB');
 
@@ -258,9 +257,7 @@ async function runTests() {
     const pdfBuf = pdfExists ? fs.readFileSync(downloadedPdfPath) : Buffer.alloc(0);
     const isValidPdf = pdfBuf.subarray(0, 5).toString('utf8') === '%PDF-';
 
-    // Save sample PDF copy in docs/CineView-sample-ticket.pdf for manual inspection
     if (isValidPdf) {
-      fs.copyFileSync(downloadedPdfPath, path.join(ROOT, 'docs', 'CineView-sample-ticket.pdf'));
       // Render downloaded PDF in headless Chrome to capture 05_downloadable_pdf_ticket_m6.png
       const pdfViewPage = await contextA.newPage();
       await pdfViewPage.setViewport({ width: 1000, height: 500 });
@@ -506,25 +503,35 @@ async function runTests() {
       fullPage: false,
     });
 
-    // Close mobile menu and verify mobile navbar solid backdrop while scrolling Now Showing & Coming Soon
+    // Close the mobile menu and check the independent glass logo while scrolling.
     if (mobToggle) {
       await mobToggle.click();
       await sleep(200);
     }
     await pageA.evaluate(() => window.scrollTo(0, 750));
     await sleep(300);
-    const mobileScrolledBg = await pageA.evaluate(() => {
-      const header = document.querySelector('header');
-      return header ? getComputedStyle(header).backgroundColor : '';
+    const mobileNavbar = await pageA.evaluate(() => {
+      const logo = document.querySelector('header a[aria-label="CineView home"]');
+      if (!logo) return null;
+      const style = getComputedStyle(logo);
+      const controls = getComputedStyle(logo.parentElement.lastElementChild);
+      return {
+        scrolled: logo.dataset.scrolled === 'true',
+        glass: style.backgroundColor,
+        blur: style.backdropFilter,
+        matchesControls: style.backgroundColor === controls.backgroundColor && style.backdropFilter === controls.backdropFilter,
+        header: getComputedStyle(logo.closest('header')).backgroundColor,
+      };
     });
     await pageA.screenshot({
       path: path.join(SCREENSHOTS_DIR, '08_mobile_scrolled_navbar.png'),
       fullPage: false,
     });
     results.push({
-      test: 'M6-14 Mobile navbar switches to dark near-opaque backdrop when scrolled',
-      pass: Boolean(mobileScrolledBg && mobileScrolledBg !== 'rgba(0, 0, 0, 0)' && mobileScrolledBg !== 'transparent'),
-      detail: { mobileScrolledBg },
+      test: 'M6-14 Mobile logo gains matching glass while the navbar remains independent',
+      pass: Boolean(mobileNavbar?.scrolled && mobileNavbar.glass !== 'rgba(0, 0, 0, 0)' &&
+        mobileNavbar.blur !== 'none' && mobileNavbar.matchesControls && mobileNavbar.header === 'rgba(0, 0, 0, 0)'),
+      detail: { mobileNavbar },
     });
     await pageA.setViewport({ width: 1280, height: 800 });
 

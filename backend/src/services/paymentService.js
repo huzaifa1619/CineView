@@ -2,6 +2,8 @@
 const crypto = require('crypto');
 const db = require('../config/db');
 const ApiError = require('../utils/ApiError');
+const { cancellationFields, cancellationInfo } = require('./bookingCancellationService');
+const { lockScreeningWrites, requireBookableScreening } = require('./screeningIntegrity');
 const reservationService = require('./reservationService');
 
 const REF_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -102,8 +104,6 @@ function evaluateSimulatedPayment(paymentMethod, details = {}) {
  * Returns the authenticated user's active reservation & checkout summary for a showtime.
  */
 async function getCheckoutSummaryByShowtime(showtimeId, userId) {
-  await reservationService.expireOldReservations();
-
   const activeRes = await db.query(
     `SELECT id
        FROM seat_reservations
@@ -117,22 +117,23 @@ async function getCheckoutSummaryByShowtime(showtimeId, userId) {
     throw new ApiError(410, 'Your seat reservation has expired or was not found. Please select seats again.');
   }
 
+  await requireBookableScreening(db, showtimeId);
   return reservationService.getReservation(activeRes.rows[0].id, userId);
 }
 
 /**
  * Fetches full confirmed booking details by booking_reference (owner-only).
  */
-async function getBookingByReference(bookingReference, userId) {
+async function getBookingByReference(bookingReference, userId, conn = db) {
   const normalizedRef = String(bookingReference || '').trim().toUpperCase();
   if (!/^CV-[A-Z0-9]{4,12}$/.test(normalizedRef)) {
     throw new ApiError(400, 'Invalid booking reference format.');
   }
 
-  const bookingRes = await db.query(
+  const bookingRes = await conn.query(
     `SELECT b.id, b.booking_reference, b.user_id, b.showtime_id, b.reservation_id,
-            b.total_amount, b.booking_status, b.created_at, b.confirmed_at,
-            s.start_time, s.end_time,
+            b.total_amount, b.booking_status, b.created_at, b.confirmed_at, ${cancellationFields},
+            s.start_time, s.end_time, s.screening_format,
             ch.name AS hall_name, ch.hall_type,
             c.name  AS cinema_name, c.city AS cinema_city,
             m.id    AS movie_id, m.title AS movie_title,
@@ -167,7 +168,7 @@ async function getBookingByReference(bookingReference, userId) {
     throw new ApiError(403, 'Access denied.');
   }
 
-  const seatsRes = await db.query(
+  const seatsRes = await conn.query(
     `SELECT id, seat_id, row_label, seat_number, seat_category_name, seat_price
        FROM booking_seats
       WHERE booking_id = $1
@@ -179,6 +180,7 @@ async function getBookingByReference(bookingReference, userId) {
     id: row.id,
     bookingReference: row.booking_reference,
     status: row.booking_status,
+    cancellation: cancellationInfo(row),
     totalAmount: Number(row.total_amount),
     createdAt: row.created_at,
     confirmedAt: row.confirmed_at,
@@ -204,6 +206,7 @@ async function getBookingByReference(bookingReference, userId) {
       cinemaCity: row.cinema_city,
       hallName: row.hall_name,
       hallType: row.hall_type,
+      screeningFormat: row.screening_format,
     },
     seats: seatsRes.rows.map((s) => ({
       id: s.id,
@@ -232,39 +235,41 @@ async function simulatePayment({ userId, reservationId, paymentMethod, idempoten
   // Validate payment fields & deterministic outcome before opening write transaction
   const outcome = evaluateSimulatedPayment(paymentMethod, paymentDetails);
 
-  // Fast idempotency check for repeated/interrupted requests
-  const existingPayRes = await db.query(
-    `SELECT p.id, p.booking_id, p.payment_status, p.failure_reason, p.transaction_ref,
-            b.booking_reference
-       FROM payments p
-       LEFT JOIN bookings b ON b.id = p.booking_id
-      WHERE p.user_id = $1 AND p.idempotency_key = $2
-      LIMIT 1`,
-    [userId, cleanKey]
-  );
-
-  if (existingPayRes.rows.length > 0) {
-    const prev = existingPayRes.rows[0];
-    if (prev.payment_status === 'succeeded' && prev.booking_reference) {
-      const booking = await getBookingByReference(prev.booking_reference, userId);
-      return {
-        success: true,
-        idempotent: true,
-        booking,
-      };
-    }
-    return {
-      success: false,
-      statusCode: 402,
-      message: 'Payment declined. Your seats are still reserved. Please try again or select another payment method.',
-      failureReason: prev.failure_reason,
-      transactionRef: prev.transaction_ref,
-    };
-  }
-
   const client = await db.pool.connect();
   try {
     await client.query('BEGIN');
+    await lockScreeningWrites(client);
+
+    // Recheck idempotency after acquiring the shared write lock.
+    const existingPayRes = await client.query(
+      `SELECT p.id, p.booking_id, p.payment_status, p.failure_reason, p.transaction_ref,
+              b.booking_reference
+         FROM payments p
+         LEFT JOIN bookings b ON b.id = p.booking_id
+        WHERE p.user_id = $1 AND p.idempotency_key = $2
+        LIMIT 1`,
+      [userId, cleanKey]
+    );
+
+    if (existingPayRes.rows.length > 0) {
+      await client.query('COMMIT');
+      const prev = existingPayRes.rows[0];
+      if (prev.payment_status === 'succeeded' && prev.booking_reference) {
+        const booking = await getBookingByReference(prev.booking_reference, userId, client);
+        return {
+          success: true,
+          idempotent: true,
+          booking,
+        };
+      }
+      return {
+        success: false,
+        statusCode: 402,
+        message: 'Payment declined. Your seats are still reserved. Please try again or select another payment method.',
+        failureReason: prev.failure_reason,
+        transactionRef: prev.transaction_ref,
+      };
+    }
 
     // 1. Lock reservation row FOR UPDATE
     const resRes = await client.query(
@@ -292,14 +297,17 @@ async function simulatePayment({ userId, reservationId, paymentMethod, idempoten
       );
       await client.query('COMMIT');
       if (existingBookingRes.rows.length > 0) {
-        const booking = await getBookingByReference(existingBookingRes.rows[0].booking_reference, userId);
+        const booking = await getBookingByReference(existingBookingRes.rows[0].booking_reference, userId, client);
         return { success: true, idempotent: true, booking };
       }
       throw new ApiError(409, 'This reservation has already been confirmed.');
     }
 
     // 4. Verify reservation is active & not expired
-    if (reservation.status !== 'active' || new Date(reservation.expires_at) <= new Date()) {
+    if (reservation.status !== 'active') {
+      throw new ApiError(410, 'Your seat reservation is no longer active.');
+    }
+    if (new Date(reservation.expires_at) <= new Date()) {
       await client.query(
         `UPDATE seat_reservations SET status = 'expired', updated_at = NOW() WHERE id = $1`,
         [reservationId]
@@ -309,33 +317,37 @@ async function simulatePayment({ userId, reservationId, paymentMethod, idempoten
       throw new ApiError(410, 'Your seat reservation has expired. Please select your seats again.');
     }
 
-    // 5. Fetch reserved seats & authoritative DB prices
+    await requireBookableScreening(client, reservation.showtime_id);
+
+    // 5. Fetch reserved seats and their locked-in reservation prices
     const seatsRes = await client.query(
       `SELECT rs.seat_id, hs.row_label, hs.seat_number, hs.hall_id,
               sc.name AS category_name,
-              COALESCE(ssp.price, rs.price_paid) AS authoritative_price
+              rs.price_paid AS authoritative_price
          FROM reservation_seats rs
          JOIN hall_seats hs      ON hs.id = rs.seat_id
          JOIN seat_categories sc ON sc.id = hs.category_id
          JOIN showtimes s        ON s.id  = rs.showtime_id
-         LEFT JOIN showtime_seat_prices ssp
-           ON ssp.showtime_id = rs.showtime_id AND ssp.category_id = hs.category_id
         WHERE rs.reservation_id = $1
           AND rs.showtime_id = $2
           AND hs.hall_id = s.hall_id
+          AND hs.is_active AND NOT hs.is_aisle
         ORDER BY hs.row_label ASC, hs.seat_number ASC
         FOR UPDATE OF hs`,
       [reservationId, reservation.showtime_id]
     );
 
-    if (seatsRes.rows.length === 0) {
-      throw new ApiError(400, 'No seats found in this reservation.');
+    const { rows: [{ total }] } = await client.query(
+      'SELECT COUNT(*)::int AS total FROM reservation_seats WHERE reservation_id = $1', [reservationId]
+    );
+    if (!total || seatsRes.rowCount !== total) {
+      throw new ApiError(409, 'One or more reserved seats are no longer available.');
     }
 
     // 6. Verify none of these seats are already confirmed in booking_seats
     const seatIds = seatsRes.rows.map((r) => r.seat_id);
     const conflictBooked = await client.query(
-      `SELECT seat_id FROM booking_seats WHERE showtime_id = $1 AND seat_id = ANY($2::int[])`,
+      `SELECT seat_id FROM booking_seats WHERE showtime_id = $1 AND seat_id = ANY($2::int[]) AND released_at IS NULL`,
       [reservation.showtime_id, seatIds]
     );
     if (conflictBooked.rows.length > 0) {
@@ -373,20 +385,16 @@ async function simulatePayment({ userId, reservationId, paymentMethod, idempoten
     const ticketToken = generateTicketToken();
     for (let attempt = 0; attempt < 5; attempt++) {
       const ref = generateBookingReference();
-      try {
-        const bIns = await client.query(
-          `INSERT INTO bookings (booking_reference, user_id, showtime_id, reservation_id, total_amount, booking_status, ticket_token)
-           VALUES ($1, $2, $3, $4, $5, 'confirmed', $6)
-           RETURNING id, booking_reference`,
-          [ref, userId, reservation.showtime_id, reservationId, totalAmount, ticketToken]
-        );
+      const bIns = await client.query(
+        `INSERT INTO bookings (booking_reference, user_id, showtime_id, reservation_id, total_amount, booking_status, ticket_token)
+         VALUES ($1, $2, $3, $4, $5, 'confirmed', $6)
+         ON CONFLICT (booking_reference) DO NOTHING
+         RETURNING id, booking_reference`,
+        [ref, userId, reservation.showtime_id, reservationId, totalAmount, ticketToken]
+      );
+      if (bIns.rowCount) {
         bookingRow = bIns.rows[0];
         break;
-      } catch (err) {
-        if (err.code === '23505' && String(err.constraint || '').includes('booking_reference')) {
-          continue;
-        }
-        throw err;
       }
     }
     if (!bookingRow) {
@@ -425,7 +433,7 @@ async function simulatePayment({ userId, reservationId, paymentMethod, idempoten
 
     await client.query('COMMIT');
 
-    const booking = await getBookingByReference(bookingRow.booking_reference, userId);
+    const booking = await getBookingByReference(bookingRow.booking_reference, userId, client);
     return {
       success: true,
       idempotent: false,

@@ -157,11 +157,15 @@ describe('Module 3 — Movie Details, Locations, Cinemas & Showtimes APIs', () =
     assert.deepEqual(res.body.showtimes, []);
   });
 
-  test('GET /api/showtimes excludes expired and inactive showtimes', async () => {
+  test('GET /api/showtimes excludes expired and inactive showtimes', async (t) => {
     const movie = await pool.query("SELECT id FROM movies WHERE status = 'now_showing' LIMIT 1");
     const hall = await pool.query(
-      'SELECT id, cinema_id FROM cinema_halls WHERE is_active = TRUE LIMIT 1'
+      `INSERT INTO cinema_halls (cinema_id, name, total_rows, total_cols, hall_type)
+       SELECT id, $1, 2, 4, 'Standard' FROM cinemas WHERE is_active = TRUE LIMIT 1
+       RETURNING id, cinema_id`,
+      [`Showtime regression ${require('node:crypto').randomUUID()}`]
     );
+    t.after(() => pool.query('DELETE FROM cinema_halls WHERE id = $1', [hall.rows[0].id]));
     const todayPkt = getPakistanDateString(0);
 
     // Insert an expired showtime (2 hours ago) and an inactive future showtime (15 days out)

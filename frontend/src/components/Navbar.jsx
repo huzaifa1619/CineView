@@ -4,6 +4,7 @@ import {
   Clapperboard,
   ChevronDown,
   Home,
+  LayoutDashboard,
   LogOut,
   Menu,
   Search,
@@ -40,6 +41,7 @@ export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const dropdownRef = useRef(null);
+  const profileButton = useRef(null);
 
   useEffect(() => {
     function onScroll() {
@@ -56,8 +58,18 @@ export default function Navbar() {
         setDropdownOpen(false);
       }
     }
+    function handleEscape(event) {
+      if (event.key !== 'Escape') return;
+      if (dropdownRef.current?.contains(document.activeElement)) profileButton.current?.focus();
+      setDropdownOpen(false);
+      setMobileMenuOpen(false);
+    }
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
   }, []);
 
   async function handleLogout() {
@@ -85,17 +97,16 @@ export default function Navbar() {
 
   return (
     <header
-      className={`fixed left-0 right-0 z-40 px-[3.5%] transition-all duration-200 ${
-        isScrolled
-          ? 'top-0 py-2.5 bg-[#0A0A0D]/95 backdrop-blur-xl border-b border-white/10 shadow-lg md:top-3 md:py-0 md:bg-transparent md:backdrop-blur-none md:border-b-0 md:shadow-none pointer-events-auto md:pointer-events-none'
-          : 'top-3 pointer-events-none'
-      }`}
+      className="pointer-events-none fixed inset-x-0 top-3 z-40 px-[3.5%]"
     >
       <div className="w-full flex items-center justify-between gap-3">
         {/* Left: Independent CineView Logo */}
         <Link
           to="/"
-          className="pointer-events-auto flex-shrink-0 py-1.5"
+          aria-label="CineView home"
+          data-scrolled={isScrolled}
+          className="pointer-events-auto -ml-2 shrink-0 rounded-full border border-transparent px-2 py-1.5 transition-[background-color,border-color,box-shadow,backdrop-filter] duration-200 motion-reduce:transition-none"
+          style={isScrolled ? GLASS_PILL_STYLE : undefined}
         >
           <BrandLogo size="sm" />
         </Link>
@@ -148,8 +159,9 @@ export default function Navbar() {
           {user ? (
             <div className="relative" ref={dropdownRef}>
               <button
+                ref={profileButton}
                 type="button"
-                onClick={() => setDropdownOpen((o) => !o)}
+                onClick={() => { setMobileMenuOpen(false); setDropdownOpen((o) => !o); }}
                 className="flex items-center gap-2 pl-1 pr-2 py-0.5 rounded-full text-sm font-medium hover:bg-white/[0.07] text-white transition-colors"
                 aria-expanded={dropdownOpen}
                 aria-haspopup="menu"
@@ -177,6 +189,12 @@ export default function Navbar() {
                       <p className="text-xs font-semibold text-white truncate">{user.fullName}</p>
                       <p className="text-[11px] text-neutral-400 truncate">{user.email}</p>
                     </div>
+                    {user.role === 'admin' && (
+                      <Link to="/admin/dashboard" role="menuitem" onClick={() => setDropdownOpen(false)}
+                        className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-white hover:bg-white/10 focus-visible:bg-white/10">
+                        <LayoutDashboard size={14} aria-hidden="true" /> Admin Panel
+                      </Link>
+                    )}
                     <button
                       type="button"
                       role="menuitem"
@@ -213,8 +231,9 @@ export default function Navbar() {
           {/* Mobile Menu Toggle */}
           <button
             type="button"
-            onClick={() => setMobileMenuOpen((v) => !v)}
+            onClick={() => { setDropdownOpen(false); setMobileMenuOpen((v) => !v); }}
             aria-label="Toggle navigation menu"
+            aria-expanded={mobileMenuOpen}
             className="md:hidden p-1.5 rounded-full text-neutral-300 hover:text-white hover:bg-white/10"
           >
             {mobileMenuOpen ? <X size={18} /> : <Menu size={18} />}

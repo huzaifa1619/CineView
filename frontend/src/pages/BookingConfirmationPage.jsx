@@ -17,6 +17,7 @@ import {
   Ticket,
 } from 'lucide-react';
 import Navbar from '../components/Navbar';
+import BookingCancellation from '../components/BookingCancellation';
 import Footer from '../components/Footer';
 import MovieImage from '../components/MovieImage';
 import { EasypaisaLogo, JazzCashLogo } from '../components/PaymentLogos';
@@ -48,6 +49,7 @@ export default function BookingConfirmationPage() {
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [cancelledNow, setCancelledNow] = useState(false);
 
   const loadBooking = useCallback(async () => {
     setLoading(true);
@@ -97,6 +99,8 @@ export default function BookingConfirmationPage() {
       setTimeout(() => setCopied(false), 2200);
     }
   };
+
+  const cancelled = booking?.status === 'cancelled';
 
   return (
     <div className="min-h-screen flex flex-col bg-[#080808] relative">
@@ -157,19 +161,19 @@ export default function BookingConfirmationPage() {
                 <div
                   className="w-16 h-16 rounded-full flex items-center justify-center flex-shrink-0"
                   style={{
-                    background: 'rgba(16, 185, 129, 0.14)',
-                    border: '2px solid #22C55E',
-                    boxShadow: '0 0 28px rgba(34, 197, 94, 0.45)',
+                    background: cancelled ? 'rgba(229, 9, 20, 0.14)' : 'rgba(16, 185, 129, 0.14)',
+                    border: cancelled ? '2px solid #E50914' : '2px solid #22C55E',
+                    boxShadow: cancelled ? undefined : '0 0 28px rgba(34, 197, 94, 0.45)',
                   }}
                 >
-                  <CheckCircle2 size={34} className="text-emerald-400" />
+                  {cancelled ? <Ticket size={34} className="text-red-300" /> : <CheckCircle2 size={34} className="text-emerald-400" />}
                 </div>
                 <div>
                   <h1 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
-                    Booking Confirmed!
+                    {cancelled ? 'Booking Cancelled' : 'Booking Confirmed!'}
                   </h1>
-                  <p className="text-sm text-neutral-300 mt-1">
-                    Your movie tickets have been successfully booked.
+                  <p role={cancelledNow ? 'status' : undefined} className="text-sm text-neutral-300 mt-1">
+                    {cancelledNow ? 'Booking cancelled. Your full simulated refund has been recorded.' : cancelled ? 'These tickets are no longer valid for admission.' : 'Your movie tickets have been successfully booked.'}
                   </p>
                 </div>
               </div>
@@ -372,6 +376,7 @@ export default function BookingConfirmationPage() {
               {/* Action & Navigation Buttons */}
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-center gap-3">
+                  {!cancelled && <>
                   <Link
                     to={`/tickets/${booking.bookingReference}`}
                     className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3 rounded-xl text-sm font-bold cv-btn-primary"
@@ -406,6 +411,7 @@ export default function BookingConfirmationPage() {
                       </>
                     )}
                   </button>
+                  </>}
 
                   <Link
                     to="/my-bookings"
@@ -416,6 +422,12 @@ export default function BookingConfirmationPage() {
                   </Link>
                 </div>
 
+                <div className="text-center">
+                  <BookingCancellation booking={booking} onCancelled={(result) => {
+                    setBooking((current) => ({ ...current, status: result.status, cancellation: result.cancellation }));
+                    setCancelledNow(true);
+                  }} />
+                </div>
                 <div className="flex flex-wrap items-center justify-center gap-4 pt-1">
                   <Link
                     to="/movies"

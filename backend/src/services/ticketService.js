@@ -1,19 +1,12 @@
 'use strict';
-const fs = require('fs');
-const path = require('path');
 const QRCode = require('qrcode');
 const PDFDocument = require('pdfkit');
 const db = require('../config/db');
 const env = require('../config/env');
 const ApiError = require('../utils/ApiError');
+const { cancellationFields, cancellationInfo } = require('./bookingCancellationService');
 
-const PUBLIC_IMAGES_DIR = path.resolve(__dirname, '../../../frontend/public');
-
-function deriveScreeningFormat(hallType) {
-  if (!hallType) return '2D';
-  if (hallType.toLowerCase() === 'standard') return '2D';
-  return hallType;
-}
+const { resolvePosterPath } = require('../utils/localArtwork');
 
 function formatDatePkt(iso) {
   return new Date(iso).toLocaleDateString('en-PK', {
@@ -34,24 +27,16 @@ function formatTimePkt(iso) {
   });
 }
 
-function resolvePosterPath(posterPath) {
-  if (!posterPath || typeof posterPath !== 'string') return null;
-  const rel = posterPath.replace(/^\/+/, '');
-  const full = path.resolve(PUBLIC_IMAGES_DIR, rel);
-  if (!full.startsWith(PUBLIC_IMAGES_DIR)) return null;
-  return fs.existsSync(full) ? full : null;
-}
-
 /**
  * Lists all bookings for the authenticated user, classified into upcoming and past
  * using showtime start_time + movie duration_minutes.
  */
 async function listUserBookings(userId) {
   const res = await db.query(
-    `SELECT b.id, b.booking_reference, b.total_amount, b.booking_status, b.created_at, b.confirmed_at,
+    `SELECT b.id, b.booking_reference, b.total_amount, b.booking_status, b.created_at, b.confirmed_at, ${cancellationFields},
             s.id AS showtime_id, s.start_time,
-            (s.start_time + (m.duration_minutes * INTERVAL '1 minute')) AS screening_end_time,
-            ch.name AS hall_name, ch.hall_type,
+            s.end_time AS screening_end_time,
+            ch.name AS hall_name, ch.hall_type, s.screening_format,
             c.name  AS cinema_name, c.city AS cinema_city,
             m.id    AS movie_id, m.title AS movie_title,
             m.poster_path AS movie_poster_path,
@@ -103,6 +88,7 @@ async function listUserBookings(userId) {
       id: row.id,
       bookingReference: row.booking_reference,
       status: row.booking_status,
+      cancellation: cancellationInfo(row),
       isPast,
       timingStatus: isPast ? 'past' : 'upcoming',
       totalAmount: Number(row.total_amount),
@@ -123,7 +109,7 @@ async function listUserBookings(userId) {
         cinemaCity: row.cinema_city,
         hallName: row.hall_name,
         hallType: row.hall_type,
-        screeningFormat: deriveScreeningFormat(row.hall_type),
+        screeningFormat: row.screening_format,
       },
       seats,
       categories,
@@ -146,7 +132,7 @@ async function listUserBookings(userId) {
 /**
  * Fetches owner-only digital ticket details including QR verification URL & DataURL.
  */
-async function getTicketByReference(bookingReference, userId) {
+async function getTicketByReference(bookingReference, userId, { isAdmin = false } = {}) {
   const normalizedRef = String(bookingReference || '').trim().toUpperCase();
   if (!/^CV-[A-Z0-9]{4,12}$/.test(normalizedRef)) {
     throw new ApiError(400, 'Invalid booking reference format.');
@@ -157,8 +143,8 @@ async function getTicketByReference(bookingReference, userId) {
             b.ticket_token, b.confirmed_at,
             u.full_name AS customer_name,
             s.id AS showtime_id, s.start_time,
-            (s.start_time + (m.duration_minutes * INTERVAL '1 minute')) AS screening_end_time,
-            ch.name AS hall_name, ch.hall_type,
+            s.end_time AS screening_end_time,
+            ch.name AS hall_name, ch.hall_type, s.screening_format,
             c.name  AS cinema_name, c.city AS cinema_city,
             m.id    AS movie_id, m.title AS movie_title,
             m.poster_path AS movie_poster_path,
@@ -187,7 +173,7 @@ async function getTicketByReference(bookingReference, userId) {
   }
 
   const row = res.rows[0];
-  if (row.user_id !== userId) {
+  if (!isAdmin && row.user_id !== userId) {
     throw new ApiError(403, 'Access denied.');
   }
   if (row.booking_status !== 'confirmed') {
@@ -247,7 +233,7 @@ async function getTicketByReference(bookingReference, userId) {
       cinemaCity: row.cinema_city,
       hallName: row.hall_name,
       hallType: row.hall_type,
-      screeningFormat: deriveScreeningFormat(row.hall_type),
+      screeningFormat: row.screening_format,
     },
     seats,
     categories: [...new Set(seats.map((s) => s.categoryName))],
@@ -267,9 +253,9 @@ async function verifyTicketByToken(token) {
   const res = await db.query(
     `SELECT b.id, b.booking_reference, b.booking_status,
             s.start_time,
-            (s.start_time + (m.duration_minutes * INTERVAL '1 minute')) AS screening_end_time,
+            s.end_time AS screening_end_time,
             s.is_active AS showtime_active,
-            ch.name AS hall_name, ch.hall_type,
+            ch.name AS hall_name, ch.hall_type, s.screening_format,
             c.name  AS cinema_name,
             m.title AS movie_title
        FROM bookings b
@@ -299,7 +285,10 @@ async function verifyTicketByToken(token) {
   let verificationStatus = 'valid';
   let statusMessage = 'This ticket is valid for admission.';
 
-  if (row.booking_status !== 'confirmed' || !row.showtime_active) {
+  if (row.booking_status === 'cancelled') {
+    verificationStatus = 'cancelled';
+    statusMessage = 'This booking was cancelled. The ticket is no longer valid for admission.';
+  } else if (!row.showtime_active) {
     verificationStatus = 'unavailable';
     statusMessage = 'This booking is no longer valid.';
   } else if (isExpired) {
@@ -315,7 +304,7 @@ async function verifyTicketByToken(token) {
     cinemaName: row.cinema_name,
     hallName: row.hall_name,
     hallType: row.hall_type,
-    screeningFormat: deriveScreeningFormat(row.hall_type),
+    screeningFormat: row.screening_format,
     startTime: row.start_time,
     screeningEndTime: row.screening_end_time,
     seats: seatsRes.rows.map((s) => ({
@@ -329,8 +318,8 @@ async function verifyTicketByToken(token) {
 /**
  * Generates a landscape cinema pass PDF matching the approved reference design.
  */
-async function generateTicketPdfBuffer(bookingReference, userId) {
-  const ticket = await getTicketByReference(bookingReference, userId);
+async function generateTicketPdfBuffer(bookingReference, userId, { isAdmin = false } = {}) {
+  const ticket = await getTicketByReference(bookingReference, userId, { isAdmin });
 
   const qrBuffer = await QRCode.toBuffer(ticket.verificationUrl, {
     width: 240,
@@ -395,10 +384,18 @@ async function generateTicketPdfBuffer(bookingReference, userId) {
     const posterH = 196;
 
     doc.roundedRect(posterX - 1, posterY - 1, posterW + 2, posterH + 2, 8).fill('#1F1215');
+    let posterImage;
     if (posterFile) {
+      try {
+        posterImage = doc.openImage(posterFile);
+      } catch {
+        // PDFKit embeds PNG and JPEG. WebP and unreadable legacy posters use the ticket fallback.
+      }
+    }
+    if (posterImage) {
       doc.save();
       doc.roundedRect(posterX, posterY, posterW, posterH, 7).clip();
-      doc.image(posterFile, posterX, posterY, { width: posterW, height: posterH });
+      doc.image(posterImage, posterX, posterY, { width: posterW, height: posterH });
       doc.restore();
     } else {
       doc.roundedRect(posterX, posterY, posterW, posterH, 7).fill('#2A0D12');

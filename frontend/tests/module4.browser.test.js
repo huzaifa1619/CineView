@@ -8,11 +8,8 @@
 import puppeteer from 'puppeteer';
 import path from 'path';
 import fs from 'fs';
-import { fileURLToPath } from 'url';
+import { BASE, SCREENSHOTS_DIR, testEmail as fixtureEmail } from './browserEnv.js';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const BASE = 'http://localhost:5173';
-const SCREENSHOTS_DIR = path.resolve(__dirname, '../../docs/screenshots');
 fs.mkdirSync(SCREENSHOTS_DIR, { recursive: true });
 
 function sleep(ms) {
@@ -44,7 +41,7 @@ async function runTests() {
     });
 
     // Sign up a fresh user first
-    const testEmail = `browser_m4_${Date.now()}@example.com`;
+    const testEmail = fixtureEmail(`browser_m4_${Date.now()}`);
     await page.goto(`${BASE}/signup`, { waitUntil: 'networkidle0', timeout: 20000 });
     await page.type('input[type="text"]', 'Module4 Tester');
     await page.type('input[type="email"]', testEmail);

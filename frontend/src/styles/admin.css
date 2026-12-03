@@ -1,0 +1,64 @@
+.admin-shell {
+  color-scheme: dark;
+  background: radial-gradient(ellipse 48rem 28rem at 32% 0%, #230d12 0%, transparent 70%), #09090b;
+}
+
+.admin-sidebar {
+  background: #100d11;
+  border-right: 1px solid #2a2429;
+}
+
+.admin-shell :where(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid #ff515e;
+  outline-offset: 3px;
+}
+
+.admin-shell button:enabled { cursor: pointer; }
+.admin-shell button:disabled { cursor: not-allowed; }
+
+.admin-page-title {
+  border-inline-start: 5px solid #e50914;
+  padding-inline-start: 1rem;
+}
+
+.admin-page-title h1 {
+  font-size: clamp(1.9rem, 3vw, 2.75rem);
+  line-height: 1.04;
+  letter-spacing: -.035em;
+}
+
+.admin-surface, .admin-dialog {
+  background: #151316;
+  border: 1px solid #332d33;
+  border-radius: 1rem;
+}
+
+.admin-dialog {
+  color: #fafafa;
+  margin: auto;
+  max-block-size: calc(100dvh - 2rem);
+  width: min(calc(100vw - 2rem), 56rem);
+  max-inline-size: calc(100vw - 2rem);
+  overflow: hidden;
+  padding: 0;
+  box-shadow: 0 24px 80px #000b;
+}
+
+.admin-dialog[open] { display: flex; flex-direction: column; }
+.admin-dialog-header { border-bottom: 1px solid #ffffff14; padding: .85rem 1.25rem; }
+.admin-dialog-content { min-block-size: 0; overflow: auto; overscroll-behavior: contain; padding: 1rem 1.25rem 1.25rem; }
+.admin-dialog::backdrop { position: fixed; inset: 0; background: #000b; }
+
+.admin-shell table th {
+  white-space: nowrap;
+  color: #dedade;
+  font-weight: 600;
+}
+
+.admin-shell table tbody tr:hover { background-color: #ffffff05; }
+.admin-shell table :where(td, th) { padding-block: .7rem; }
+
+@media (min-width: 1024px) {
+  .admin-sidebar { position: sticky; top: 0; align-self: start; height: 100dvh; }
+}
+.admin-filter-grid :is(input, select) { width: 100%; height: 2.5rem; padding-block: 0; }
