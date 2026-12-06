@@ -222,9 +222,3 @@ CineView/
 
 ---
 
-## Development Deadline
-
-| Milestone | Date |
-|-----------|------|
-| Final Submission | 10 December 2026 |
-| Viva | 15 December 2026 |
