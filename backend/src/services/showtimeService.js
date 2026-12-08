@@ -1,6 +1,8 @@
 const db = require('../config/db');
 const ApiError = require('../utils/ApiError');
 
+const PUBLIC_CINEMA_FIELDS = 'id, name, city, address, image_path AS "imagePath", latitude, longitude, phone_number AS "phoneNumber", facilities';
+
 async function listLocations() {
   const result = await db.query(
     `
@@ -13,7 +15,7 @@ async function listLocations() {
   return result.rows.map((r) => r.city);
 }
 
-async function listCinemas({ city = '' } = {}) {
+async function listCinemas({ city = '', search = '' } = {}) {
   const params = [];
   let whereClause = 'WHERE is_active = TRUE';
 
@@ -21,10 +23,14 @@ async function listCinemas({ city = '' } = {}) {
     params.push(city);
     whereClause += ` AND LOWER(city) = LOWER($${params.length})`;
   }
+  if (search) {
+    params.push(search);
+    whereClause += ` AND STRPOS(LOWER(name), LOWER($${params.length})) > 0`;
+  }
 
   const result = await db.query(
     `
-      SELECT id, name, city, address
+      SELECT ${PUBLIC_CINEMA_FIELDS}
       FROM cinemas
       ${whereClause}
       ORDER BY city ASC, name ASC
@@ -33,6 +39,15 @@ async function listCinemas({ city = '' } = {}) {
   );
 
   return result.rows;
+}
+
+async function getCinemaById(id) {
+  const { rows: [cinema] } = await db.query(
+    `SELECT ${PUBLIC_CINEMA_FIELDS} FROM cinemas WHERE id = $1 AND is_active = TRUE`,
+    [id]
+  );
+  if (!cinema) throw new ApiError(404, 'Cinema not found.');
+  return cinema;
 }
 
 async function listShowtimes({ movieId, cinemaId, date }) {
@@ -197,6 +212,7 @@ async function getShowtimeById(id) {
 module.exports = {
   listLocations,
   listCinemas,
+  getCinemaById,
   listShowtimes,
   getShowtimeById,
 };

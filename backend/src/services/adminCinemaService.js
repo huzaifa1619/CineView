@@ -3,6 +3,7 @@ const ApiError = require('../utils/ApiError');
 const { requirePositiveInteger, requireQueryString } = require('../utils/adminInput');
 const { DEFAULT_CATEGORY_PRICES, CONFIGURED_HALL_PRICE, getHallCategoryPrices, withScreeningTransaction } = require('./screeningIntegrity');
 const { toPublicUploadUrl } = require('../middleware/uploadMiddleware');
+const { parseCinemaLocation } = require('../validators/cinemaLocationValidator');
 
 function getDefaultFormatsForHallType(hallType) {
   if (hallType === 'IMAX') return ['IMAX', '3D', '2D'];
@@ -136,6 +137,10 @@ async function getCinemasOverview({ q = '', status = 'all' } = {}) {
        c.city,
        c.address,
        c.image_path AS "imagePath",
+       c.latitude,
+       c.longitude,
+       c.phone_number AS "phoneNumber",
+       c.facilities,
        c.is_active AS "isActive",
        c.created_at AS "createdAt",
        COALESCE(cha.hall_count, 0)::int AS "hallCount",
@@ -179,6 +184,7 @@ async function createCinema(body, imageFile) {
     const address = (body.address || '').trim();
     const isActive = body.isActive !== false && body.isActive !== 'false';
     const imagePath = imageFile ? toPublicUploadUrl('cinemas', imageFile.filename) : null;
+    const location = parseCinemaLocation(body);
 
     if (!name || !city || !address) {
       throw new ApiError(400, 'Cinema name, city, and address are required.');
@@ -193,10 +199,11 @@ async function createCinema(body, imageFile) {
     }
 
     const res = await client.query(
-      `INSERT INTO cinemas (name, city, address, image_path, is_active)
-       VALUES ($1, $2, $3, $4, $5)
-       RETURNING id, name, city, address, image_path AS "imagePath", is_active AS "isActive", created_at AS "createdAt"`,
-      [name, city, address, imagePath, isActive]
+      `INSERT INTO cinemas (name, city, address, image_path, is_active, latitude, longitude, phone_number, facilities)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       RETURNING id, name, city, address, image_path AS "imagePath", is_active AS "isActive", created_at AS "createdAt",
+                 latitude, longitude, phone_number AS "phoneNumber", facilities`,
+      [name, city, address, imagePath, isActive, ...location]
     );
     return res.rows[0];
   });
@@ -216,6 +223,7 @@ async function updateCinema(id, body, imageFile) {
     const isActive =
       body.isActive !== undefined ? body.isActive !== false && body.isActive !== 'false' : existing.is_active;
     const imagePath = imageFile ? toPublicUploadUrl('cinemas', imageFile.filename) : existing.image_path;
+    const location = parseCinemaLocation(body, existing);
 
     if (!name || !city || !address) {
       throw new ApiError(400, 'Cinema name, city, and address are required.');
@@ -239,10 +247,12 @@ async function updateCinema(id, body, imageFile) {
 
     const res = await client.query(
       `UPDATE cinemas
-       SET name = $1, city = $2, address = $3, image_path = $4, is_active = $5, updated_at = NOW()
-       WHERE id = $6
-       RETURNING id, name, city, address, image_path AS "imagePath", is_active AS "isActive", created_at AS "createdAt"`,
-      [name, city, address, imagePath, isActive, id]
+       SET name = $1, city = $2, address = $3, image_path = $4, is_active = $5,
+           latitude = $6, longitude = $7, phone_number = $8, facilities = $9, updated_at = NOW()
+       WHERE id = $10
+       RETURNING id, name, city, address, image_path AS "imagePath", is_active AS "isActive", created_at AS "createdAt",
+                 latitude, longitude, phone_number AS "phoneNumber", facilities`,
+      [name, city, address, imagePath, isActive, ...location, id]
     );
     if (!isActive) await deactivateCinema(client, id);
     return res.rows[0];

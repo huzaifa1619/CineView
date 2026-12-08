@@ -1,0 +1,48 @@
+.cv-cinema-map.leaflet-container {
+  background: #211b21;
+  font-family: inherit;
+}
+
+.cv-cinema-map .leaflet-bar a {
+  background: #21191f;
+  border-color: #59303a;
+  color: #fff2f4;
+}
+
+.cv-cinema-map .leaflet-bar a:hover,
+.cv-cinema-map .leaflet-bar a:focus-visible {
+  background: #521c29;
+  color: white;
+}
+
+.cv-cinema-map .leaflet-control-attribution {
+  background: #21191f;
+  color: #f0e5e8;
+}
+
+.cv-cinema-map .leaflet-control-attribution a {
+  color: #ffbdc8;
+}
+
+.cv-cinema-map-pin::before {
+  content: '';
+  position: absolute;
+  inset: 1px 1px auto;
+  height: 24px;
+  border: 2px solid #ffadb6;
+  border-radius: 50% 50% 50% 0;
+  background: #b00825;
+  box-shadow: -1px 3px 6px #24101380;
+  transform: rotate(-45deg);
+}
+
+.cv-cinema-map-pin::after {
+  content: '';
+  position: absolute;
+  top: 8px;
+  left: 9px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fff1f3;
+}

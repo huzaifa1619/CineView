@@ -47,6 +47,7 @@
 .admin-dialog[open] { display: flex; flex-direction: column; }
 .admin-dialog-header { border-bottom: 1px solid #ffffff14; padding: .85rem 1.25rem; }
 .admin-dialog-content { min-block-size: 0; overflow: auto; overscroll-behavior: contain; padding: 1rem 1.25rem 1.25rem; }
+.admin-dialog-content:has(.admin-cinema-form) { scrollbar-width: thin; scrollbar-color: #713744 #1b151a; }
 .admin-dialog::backdrop { position: fixed; inset: 0; background: #000b; }
 
 .admin-shell table th {

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import AdminLayout from '../../components/admin/AdminLayout';
 import { AdminConfirm, AdminDialog, AdminImageField, AdminKpiCard, AdminLoading, AdminNotice, AdminPagination } from '../../components/admin/AdminUi';
+import { CinemaFacilityFields, CinemaLocationFields, coordinateError } from '../../components/admin/CinemaLocationFields';
 import {
   createAdminCinema,
   createAdminHall,
@@ -31,6 +32,15 @@ import {
 const ALL_FORMATS = ['2D', '3D', 'IMAX', 'Dolby Atmos', 'VIP'];
 
 const LOCATION_PAGE_SIZE = 4;
+
+function cinemaFormValues(cinema) {
+  return {
+    name: cinema?.name ?? '', city: cinema?.city ?? '', address: cinema?.address ?? '',
+    isActive: cinema?.isActive ?? true, phoneNumber: cinema?.phoneNumber ?? '',
+    latitude: String(cinema?.latitude ?? ''), longitude: String(cinema?.longitude ?? ''),
+    facilities: cinema?.facilities ?? [],
+  };
+}
 
 function storedGrid(layout) {
   const { totalRows, totalCols } = layout.hall;
@@ -71,7 +81,7 @@ export default function AdminCinemasPage() {
   // Cinema Modal
   const [cinemaModal, setCinemaModal] = useState(false);
   const [editingCinema, setEditingCinema] = useState(null);
-  const [cinemaForm, setCinemaForm] = useState({ name: '', city: '', address: '', isActive: true });
+  const [cinemaForm, setCinemaForm] = useState(() => cinemaFormValues());
 
   // Hall Modal
   const [hallModal, setHallModal] = useState(false);
@@ -155,8 +165,7 @@ export default function AdminCinemasPage() {
 
   function openCinema(cinema = null) {
     setEditingCinema(cinema);
-    setCinemaForm(cinema ? { name: cinema.name, city: cinema.city, address: cinema.address, isActive: cinema.isActive } :
-      { name: '', city: '', address: '', isActive: true });
+    setCinemaForm(cinemaFormValues(cinema));
     setCinemaImage(null);
     setFormError('');
     setFormDirty(false);
@@ -187,11 +196,18 @@ export default function AdminCinemasPage() {
   async function handleSaveCinema(event) {
     event.preventDefault();
     if (savingForm) return;
-    setFormError('');
+    const validationMessage = coordinateError(cinemaForm);
+    setFormError(validationMessage);
+    if (validationMessage) return;
     setSavingForm(true);
     try {
       const data = new FormData();
-      for (const [key, value] of Object.entries(cinemaForm)) data.append(key, String(value).trim());
+      const original = cinemaFormValues(editingCinema);
+      for (const [key, value] of Object.entries(cinemaForm)) {
+        const serialize = (field) => key === 'facilities' ? JSON.stringify(field) : String(field).trim();
+        const serialized = serialize(value);
+        if (!editingCinema || serialized !== serialize(original[key])) data.append(key, serialized);
+      }
       if (cinemaImage) data.append('image', cinemaImage);
       if (editingCinema) await updateAdminCinema(editingCinema.id, data);
       else await createAdminCinema(data);
@@ -203,6 +219,11 @@ export default function AdminCinemasPage() {
     } finally {
       setSavingForm(false);
     }
+  }
+
+  function updateCinemaForm(fields) {
+    setCinemaForm((current) => ({ ...current, ...fields }));
+    setFormDirty(true);
   }
 
   async function handleSaveHall(event) {
@@ -798,10 +819,12 @@ export default function AdminCinemasPage() {
 
       {/* Cinema Modal */}
       {cinemaModal && (
-        <AdminDialog title={editingCinema ? 'Edit Cinema' : 'Add Cinema'} onClose={() => discardOrRun(() => setCinemaModal(false), formDirty)} busy={savingForm} compact>
-          {formError && <AdminNotice error>{formError}</AdminNotice>}
-            <form onSubmit={handleSaveCinema} onChange={() => setFormDirty(true)} className="space-y-3 text-sm">
+        <AdminDialog title={editingCinema ? 'Edit Cinema' : 'Add Cinema'} onClose={() => discardOrRun(() => setCinemaModal(false), formDirty)} busy={savingForm}>
+            <form onSubmit={handleSaveCinema} onChange={() => setFormDirty(true)} className="admin-cinema-form space-y-3 text-sm">
               <fieldset disabled={savingForm} className="space-y-3">
+              <div className="grid gap-4 md:grid-cols-2">
+              <section aria-labelledby="cinema-details-heading" className="min-w-0 space-y-3 rounded-xl border border-white/10 bg-black/15 p-4">
+              <h3 id="cinema-details-heading" className="font-semibold text-white">Cinema Details</h3>
               <div>
                 <label htmlFor="cinema-name" className="block text-zinc-400 mb-1">Cinema Name *</label>
                   <input id="cinema-name" maxLength={150}
@@ -829,6 +852,12 @@ export default function AdminCinemasPage() {
                   className="w-full px-3 py-2 rounded-xl bg-black/40 border border-white/10 text-white"
                 />
               </div>
+              <div>
+                <label htmlFor="cinema-phone" className="mb-1 block text-zinc-400">Public contact number</label>
+                <input id="cinema-phone" type="tel" autoComplete="off" maxLength={32}
+                  value={cinemaForm.phoneNumber} onChange={(event) => updateCinemaForm({ phoneNumber: event.target.value })}
+                  className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-white" />
+              </div>
               <label className="flex items-center gap-2 text-zinc-300 pt-1">
                 <input
                   type="checkbox"
@@ -838,10 +867,21 @@ export default function AdminCinemasPage() {
                 />
                 Cinema is Active
               </label>
-              <AdminImageField name="cinema-image" label="Cinema image (optional)" wide file={cinemaImage} current={editingCinema?.imagePath} onChange={(file) => { setCinemaImage(file); setFormDirty(true); }} />
-              <div className="flex justify-end gap-2 pt-3">
-                <button type="button" onClick={() => discardOrRun(() => setCinemaModal(false), formDirty)} className="px-4 py-2 rounded-xl border border-white/10 text-zinc-300">Cancel</button>
-                <button type="submit" className="px-4 py-2 rounded-xl bg-[#E50914] text-white font-semibold">{savingForm ? 'Saving…' : 'Save'}</button>
+              <CinemaFacilityFields values={cinemaForm.facilities} existing={editingCinema?.facilities ?? []}
+                onChange={(facilities) => updateCinemaForm({ facilities })} />
+              </section>
+              <div className="min-w-0 space-y-3">
+                <CinemaLocationFields form={cinemaForm} update={updateCinemaForm} busy={savingForm} />
+                <AdminImageField name="cinema-image" label="Cinema image (optional)" wide file={cinemaImage}
+                  current={editingCinema?.imagePath} onChange={(file) => { setCinemaImage(file); setFormDirty(true); }} />
+              </div>
+              </div>
+              <div className="sticky bottom-0 z-10 border-t border-white/10 bg-[#151316] py-2">
+                {formError && <p role="alert" className="mb-2 rounded-lg border border-red-400/30 bg-red-950/50 px-3 py-2 text-sm text-red-200">{formError}</p>}
+                <div className="flex justify-end gap-2">
+                  <button type="button" onClick={() => discardOrRun(() => setCinemaModal(false), formDirty)} className="px-4 py-2 rounded-xl border border-white/10 text-zinc-300">Cancel</button>
+                  <button type="submit" className="px-4 py-2 rounded-xl bg-[#E50914] text-white font-semibold">{savingForm ? 'Saving…' : 'Save'}</button>
+                </div>
               </div>
               </fieldset>
             </form>

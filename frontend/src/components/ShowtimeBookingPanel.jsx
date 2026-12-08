@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Calendar, ChevronDown, Clock, MapPin } from 'lucide-react';
-import { fetchLocations, fetchCinemas, fetchShowtimes } from '../services/showtimeService';
+import { fetchLocations, fetchCinemas, fetchCinemaById, fetchShowtimes } from '../services/showtimeService';
 import {
   formatReleaseDate,
   formatShowtimeTime,
@@ -22,8 +22,9 @@ function StepHeading({ number, title }) {
   );
 }
 
-export default function ShowtimeBookingPanel({ movie, onContinue }) {
-  const days = useMemo(() => getPakistan7DayRange(), []);
+export default function ShowtimeBookingPanel({ movie, onContinue, cinemaId, initialDate }) {
+  const days = useMemo(() => getPakistan7DayRange(initialDate), [initialDate]);
+  const scoped = cinemaId !== null && cinemaId !== undefined;
 
   const [locations, setLocations] = useState([]);
   const [selectedLocation, setSelectedLocation] = useState('');
@@ -33,7 +34,7 @@ export default function ShowtimeBookingPanel({ movie, onContinue }) {
   const [selectedCinemaId, setSelectedCinemaId] = useState(null);
   const [loadingCinemas, setLoadingCinemas] = useState(false);
 
-  const [selectedDate, setSelectedDate] = useState(days[0]?.dateStr || '');
+  const [selectedDate, setSelectedDate] = useState(days.some((day) => day.dateStr === initialDate) ? initialDate : days[0]?.dateStr || '');
 
   const [showtimes, setShowtimes] = useState([]);
   const [selectedShowtimeId, setSelectedShowtimeId] = useState(null);
@@ -48,6 +49,22 @@ export default function ShowtimeBookingPanel({ movie, onContinue }) {
     let cancelled = false;
     setLoadingLocations(true);
     setErrorMsg('');
+
+    if (scoped) {
+      const controller = new AbortController();
+      fetchCinemaById(cinemaId, { signal: controller.signal }).then(({ cinema }) => {
+        if (controller.signal.aborted) return;
+        setLocations([cinema.city]);
+        setSelectedLocation(cinema.city);
+        setCinemas([cinema]);
+        setSelectedCinemaId(cinema.id);
+      }).catch(() => {
+        if (!controller.signal.aborted) setErrorMsg('This cinema is unavailable. Return to Nearby Cinemas to choose another.');
+      }).finally(() => {
+        if (!controller.signal.aborted) setLoadingLocations(false);
+      });
+      return () => controller.abort();
+    }
 
     fetchLocations()
       .then((res) => {
@@ -68,11 +85,11 @@ export default function ShowtimeBookingPanel({ movie, onContinue }) {
     return () => {
       cancelled = true;
     };
-  }, [isComingSoon]);
+  }, [isComingSoon, scoped, cinemaId]);
 
   // Load cinemas when location changes; reset dependent cinema & showtime
   useEffect(() => {
-    if (isComingSoon || !selectedLocation) return;
+    if (scoped || isComingSoon || !selectedLocation) return;
     let cancelled = false;
     setLoadingCinemas(true);
     setCinemas([]);
@@ -100,7 +117,7 @@ export default function ShowtimeBookingPanel({ movie, onContinue }) {
     return () => {
       cancelled = true;
     };
-  }, [isComingSoon, selectedLocation]);
+  }, [isComingSoon, scoped, selectedLocation]);
 
   // Load showtimes when movie, cinema, or date changes; reset selected showtime
   useEffect(() => {
@@ -203,6 +220,7 @@ export default function ShowtimeBookingPanel({ movie, onContinue }) {
         boxShadow: '0 20px 50px rgba(0, 0, 0, 0.55)',
       }}
       aria-label="Book Tickets"
+      id="book-tickets"
     >
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/10">
@@ -241,7 +259,7 @@ export default function ShowtimeBookingPanel({ movie, onContinue }) {
           <select
             aria-label="Select Location"
             value={selectedLocation}
-            disabled={loadingLocations || locations.length === 0}
+            disabled={scoped || loadingLocations || locations.length === 0}
             onChange={(e) => setSelectedLocation(e.target.value)}
             className="w-full appearance-none rounded-xl px-4 py-3 pr-10 text-sm font-medium text-white border outline-none transition-colors focus:border-[#E50914] disabled:opacity-60"
             style={{
@@ -294,6 +312,7 @@ export default function ShowtimeBookingPanel({ movie, onContinue }) {
                   key={cinema.id}
                   type="button"
                   onClick={() => setSelectedCinemaId(cinema.id)}
+                  disabled={scoped}
                   aria-pressed={active}
                   className="text-left rounded-xl p-3.5 border transition-all flex items-start gap-3"
                   style={{
@@ -337,7 +356,11 @@ export default function ShowtimeBookingPanel({ movie, onContinue }) {
               <button
                 key={day.dateStr}
                 type="button"
-                onClick={() => setSelectedDate(day.dateStr)}
+                onClick={() => {
+                  if (day.dateStr === selectedDate) return;
+                  setSelectedShowtimeId(null);
+                  setSelectedDate(day.dateStr);
+                }}
                 aria-pressed={active}
                 data-date={day.dateStr}
                 className="rounded-xl py-2.5 px-2 text-center border transition-all"
@@ -382,7 +405,7 @@ export default function ShowtimeBookingPanel({ movie, onContinue }) {
             <Clock size={20} className="mx-auto mb-2 text-neutral-500" />
             <p className="text-sm font-semibold text-white">No showtimes available</p>
             <p className="text-xs mt-1" style={{ color: '#A3A3A3' }}>
-              Try selecting another date or cinema for this movie.
+              {scoped ? 'Try another date for this cinema.' : 'Try selecting another date or cinema for this movie.'}
             </p>
           </div>
         ) : (

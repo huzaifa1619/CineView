@@ -1,6 +1,8 @@
 const ApiError = require('../utils/ApiError');
 const showtimeService = require('../services/showtimeService');
+const movieService = require('../services/movieService');
 const { validateCinemaQuery } = require('../validators/showtimeValidator');
+const { requirePositiveInteger } = require('../utils/adminInput');
 
 async function getLocations(req, res, next) {
   try {
@@ -31,7 +33,30 @@ async function getCinemas(req, res, next) {
   }
 }
 
+async function getCinema(req, res, next) {
+  try {
+    const id = requirePositiveInteger(req.params.id, 'Cinema ID');
+    const cinema = await showtimeService.getCinemaById(id);
+    return res.status(200).json({ success: true, cinema });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function getCinemaMovies(req, res, next) {
+  try {
+    const id = requirePositiveInteger(req.params.id, 'Cinema ID');
+    await showtimeService.getCinemaById(id);
+    const movies = await movieService.listMoviesAtCinema(id);
+    return res.status(200).json({ success: true, movies });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 module.exports = {
   getLocations,
   getCinemas,
+  getCinema,
+  getCinemaMovies,
 };

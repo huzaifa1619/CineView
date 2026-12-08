@@ -34,13 +34,18 @@ export function getReleaseYear(dateValue) {
 }
 
 /**
- * Generates 7 consecutive days starting from today in Pakistan Standard Time (Asia/Karachi).
+ * Generates seven days in Pakistan time, starting at a requested date outside the default week.
  */
-export function getPakistan7DayRange() {
+export function getPakistan7DayRange(startDate) {
   const days = [];
   const now = Date.now();
+  const today = new Date(now).toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
+  const daySix = new Date(now + 6 * 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
+  const requested = /^\d{4}-\d{2}-\d{2}$/.test(startDate ?? '') ? Date.parse(`${startDate}T12:00:00+05:00`) : NaN;
+  const start = startDate > daySix && Number.isFinite(requested) &&
+    new Date(requested).toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' }) === startDate ? requested : now;
   for (let i = 0; i < 7; i += 1) {
-    const target = new Date(now + i * 86400000);
+    const target = new Date(start + i * 86400000);
     const pktDateStr = target.toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
     const dayLabel = target.toLocaleDateString('en-US', {
       weekday: 'short',
@@ -55,7 +60,7 @@ export function getPakistan7DayRange() {
       dateStr: pktDateStr,
       dayLabel,
       dateLabel,
-      isToday: i === 0,
+      isToday: pktDateStr === today,
     });
   }
   return days;

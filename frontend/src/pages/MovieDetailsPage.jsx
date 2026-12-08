@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Calendar,
   ChevronRight,
@@ -24,6 +24,10 @@ export default function MovieDetailsPage() {
   const { id } = useParams();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const [search] = useSearchParams();
+  const { hash } = useLocation();
+  const cinemaId = search.get('cinemaId');
+  const initialDate = cinemaId === null ? null : search.get('date');
 
   const [movie, setMovie] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -47,6 +51,10 @@ export default function MovieDetailsPage() {
   useEffect(() => {
     loadMovie();
   }, [loadMovie]);
+
+  useEffect(() => {
+    if (!loading && movie && hash === '#book-tickets') document.getElementById('book-tickets')?.scrollIntoView();
+  }, [loading, movie, hash]);
 
   function handleContinueToSeats(showtime) {
     const target = `/booking?showtimeId=${showtime.id}`;
@@ -318,7 +326,8 @@ export default function MovieDetailsPage() {
 
                 {/* Right Column: Showtime Booking Panel */}
                 <div className="lg:col-span-8">
-                  <ShowtimeBookingPanel movie={movie} onContinue={handleContinueToSeats} />
+                  <ShowtimeBookingPanel key={`${movie.id}:${cinemaId}:${initialDate}`} movie={movie} cinemaId={cinemaId}
+                    initialDate={initialDate} onContinue={handleContinueToSeats} />
                 </div>
               </div>
             </section>

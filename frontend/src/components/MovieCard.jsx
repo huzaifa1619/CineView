@@ -3,10 +3,10 @@ import { Calendar, Play, Ticket } from 'lucide-react';
 import MovieImage from './MovieImage';
 import { formatDuration, formatReleaseDate } from '../utils/formatters';
 
-export default function MovieCard({ movie, onBook, onWatchTrailer }) {
+export default function MovieCard({ movie, onBook, onWatchTrailer, cinemaBookingPath }) {
   const isNowShowing = movie.status === 'now_showing';
   const primaryGenre = movie.genres?.[0]?.name || 'Cinema';
-  const detailsPath = `/movies/${movie.id}`;
+  const detailsPath = cinemaBookingPath ?? `/movies/${movie.id}`;
 
   return (
     <article

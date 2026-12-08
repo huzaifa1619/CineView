@@ -1,7 +1,9 @@
+import { lazy, Suspense } from 'react';
 import { Navigate, Outlet, Routes, Route } from 'react-router-dom';
 import HomePage from '../pages/HomePage';
 import MoviesPage from '../pages/MoviesPage';
 import MovieDetailsPage from '../pages/MovieDetailsPage';
+import CinemaDetailsPage from '../pages/CinemaDetailsPage';
 import LoginPage from '../pages/LoginPage';
 import SignupPage from '../pages/SignupPage';
 import SeatSelectionPage from '../pages/SeatSelectionPage';
@@ -10,14 +12,15 @@ import BookingConfirmationPage from '../pages/BookingConfirmationPage';
 import MyBookingsPage from '../pages/MyBookingsPage';
 import DigitalTicketPage from '../pages/DigitalTicketPage';
 import VerifyTicketPage from '../pages/VerifyTicketPage';
-import AdminDashboardPage from '../pages/admin/AdminDashboardPage';
-import AdminMoviesPage from '../pages/admin/AdminMoviesPage';
-import AdminCinemasPage from '../pages/admin/AdminCinemasPage';
-import AdminShowtimesPage from '../pages/admin/AdminShowtimesPage';
-import AdminBookingsPage from '../pages/admin/AdminBookingsPage';
-import AdminUsersPage from '../pages/admin/AdminUsersPage';
-import AdminReportsPage from '../pages/admin/AdminReportsPage';
 import ProtectedRoute from '../components/ProtectedRoute';
+
+const AdminDashboardPage = lazy(() => import('../pages/admin/AdminDashboardPage'));
+const AdminMoviesPage = lazy(() => import('../pages/admin/AdminMoviesPage'));
+const AdminCinemasPage = lazy(() => import('../pages/admin/AdminCinemasPage'));
+const AdminShowtimesPage = lazy(() => import('../pages/admin/AdminShowtimesPage'));
+const AdminBookingsPage = lazy(() => import('../pages/admin/AdminBookingsPage'));
+const AdminUsersPage = lazy(() => import('../pages/admin/AdminUsersPage'));
+const AdminReportsPage = lazy(() => import('../pages/admin/AdminReportsPage'));
 
 export default function AppRoutes() {
   return (
@@ -26,6 +29,7 @@ export default function AppRoutes() {
       <Route path="/" element={<HomePage />} />
       <Route path="/movies" element={<MoviesPage />} />
       <Route path="/movies/:id" element={<MovieDetailsPage />} />
+      <Route path="/cinemas/:id" element={<CinemaDetailsPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/signup" element={<SignupPage />} />
 
@@ -84,7 +88,9 @@ export default function AppRoutes() {
         path="/admin"
         element={
           <ProtectedRoute requiredRole="admin">
-            <Outlet />
+            <Suspense fallback={<div role="status" className="grid min-h-screen place-items-center bg-[#080808] text-neutral-300">Loading admin page…</div>}>
+              <Outlet />
+            </Suspense>
           </ProtectedRoute>
         }
       >

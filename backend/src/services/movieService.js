@@ -28,7 +28,7 @@ function mapMovieRow(row) {
   };
 }
 
-const MOVIE_SELECT_BASE = `
+const movieSelect = (extraFields = '') => `
   SELECT
     m.id,
     m.title,
@@ -58,10 +58,12 @@ const MOVIE_SELECT_BASE = `
       ) FILTER (WHERE g.id IS NOT NULL),
       '[]'::json
     ) AS genres
+    ${extraFields}
   FROM movies m
   LEFT JOIN movie_genres mg ON mg.movie_id = m.id
   LEFT JOIN genres g ON g.id = mg.genre_id
 `;
+const MOVIE_SELECT_BASE = movieSelect();
 
 async function listMovies({ q = '', genre = '', status = '', limit = 24, offset = 0 } = {}) {
   const conditions = ["m.status <> 'inactive'"];
@@ -136,6 +138,25 @@ async function listFeaturedMovies() {
   return result.rows.map(mapMovieRow);
 }
 
+async function listMoviesAtCinema(cinemaId) {
+  const { rows } = await db.query(
+    `${movieSelect(", TO_CHAR(upcoming.starts_at AT TIME ZONE 'Asia/Karachi', 'YYYY-MM-DD') AS first_showtime_date")}
+     JOIN (
+       SELECT s.movie_id, MIN(s.start_time) AS starts_at
+       FROM showtimes s
+       JOIN cinema_halls h ON h.id = s.hall_id
+       JOIN cinemas c ON c.id = h.cinema_id
+       WHERE c.id = $1 AND c.is_active AND h.is_active AND s.is_active AND s.start_time > NOW()
+       GROUP BY s.movie_id
+     ) upcoming ON upcoming.movie_id = m.id
+     WHERE m.status = 'now_showing'
+     GROUP BY m.id, upcoming.starts_at
+     ORDER BY upcoming.starts_at, m.title, m.id`,
+    [cinemaId]
+  );
+  return rows.map((row) => ({ ...mapMovieRow(row), firstShowtimeDate: row.first_showtime_date }));
+}
+
 async function getMovieById(id) {
   const result = await db.query(
     `
@@ -175,6 +196,7 @@ async function listGenres() {
 module.exports = {
   listMovies,
   listFeaturedMovies,
+  listMoviesAtCinema,
   getMovieById,
   listGenres,
 };

@@ -23,15 +23,20 @@ function validateCinemaQuery(query) {
   const errors = {};
   const rawCity = query?.city ?? query?.location ?? '';
   const city = typeof rawCity === 'string' ? rawCity.trim().slice(0, 80) : '';
+  const rawSearch = query?.q ?? query?.search ?? '';
+  const search = typeof rawSearch === 'string' ? rawSearch.trim() : '';
 
-  if (rawCity !== undefined && typeof rawCity !== 'string') {
+  if (typeof rawCity !== 'string' || city.includes('\0')) {
     errors.city = 'City filter must be a valid string.';
+  }
+  if (typeof rawSearch !== 'string' || search.length > 150 || search.includes('\0')) {
+    errors.q = 'Cinema search must be text of at most 150 characters.';
   }
 
   return {
     isValid: Object.keys(errors).length === 0,
     errors,
-    filters: { city },
+    filters: { city, search },
   };
 }
 

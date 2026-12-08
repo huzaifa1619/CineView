@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import BrandLogo from './BrandLogo';
+import NearbyCinemas from './NearbyCinemas';
 
 function getUserInitials(fullName) {
   const parts = String(fullName || '')
@@ -135,7 +136,7 @@ export default function Navbar() {
 
         {/* Right: Separate Rounded Glass Container for Search & Profile/Auth */}
         <div
-          className="pointer-events-auto flex items-center gap-2 px-2 py-1.5 rounded-full"
+          className="pointer-events-auto relative flex items-center gap-2 px-2 py-1.5 rounded-full"
           style={GLASS_PILL_STYLE}
         >
           <form onSubmit={handleSearchSubmit} className="hidden sm:flex items-center relative">
@@ -154,6 +155,7 @@ export default function Navbar() {
             />
           </form>
 
+          <NearbyCinemas onOpen={() => { setDropdownOpen(false); setMobileMenuOpen(false); }} />
           <span className="hidden sm:block w-px h-5 bg-white/10" aria-hidden="true" />
 
           {user ? (
