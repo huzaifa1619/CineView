@@ -23,9 +23,12 @@ async function getVenueReferences(client, id, isCinema = false) {
      SELECT EXISTS (SELECT 1 FROM screenings) AS has_showtimes,
             EXISTS (SELECT 1 FROM bookings b JOIN screenings s ON s.id = b.showtime_id) AS has_bookings,
             EXISTS (SELECT 1 FROM bookings b JOIN screenings s ON s.id = b.showtime_id
-                    WHERE b.booking_status = 'confirmed' AND s.end_time > clock_timestamp()) AS has_live_bookings,
+                    WHERE b.booking_status = 'confirmed' AND s.end_time > statement_timestamp()) AS has_live_bookings,
             EXISTS (SELECT 1 FROM seat_reservations r JOIN screenings s ON s.id = r.showtime_id
-                    WHERE r.status = 'active' AND r.expires_at > clock_timestamp()) AS has_holds`,
+                    WHERE r.status = 'active' AND r.expires_at > statement_timestamp()) AS has_holds,
+            EXISTS (SELECT 1 FROM seat_reservations r JOIN screenings s ON s.id = r.showtime_id
+                    WHERE r.status = 'active' AND r.expires_at > statement_timestamp()
+                      AND s.end_time > statement_timestamp()) AS has_live_holds`,
     [id]
   );
   return refs;
@@ -229,12 +232,14 @@ async function updateCinema(id, body, imageFile) {
       throw new ApiError(400, 'Cinema name, city, and address are required.');
     }
 
-    if (!isActive || name !== existing.name || city !== existing.city || address !== existing.address) {
+    const identityChanged = name !== existing.name || city !== existing.city || address !== existing.address;
+    const deactivating = existing.is_active && !isActive;
+    if (identityChanged || deactivating) {
       const refs = await getVenueReferences(client, id, true);
-      if ((name !== existing.name || city !== existing.city || address !== existing.address) && refs.has_bookings) {
-        throw new ApiError(409, 'Cannot change the venue details of an existing booking.');
+      if (identityChanged && (refs.has_live_bookings || refs.has_live_holds)) {
+        throw new ApiError(409, 'Cinema name, city, and address cannot change while a current or upcoming screening has confirmed bookings or active reservations.');
       }
-      if (!isActive) requireEmptyVenue(refs);
+      if (deactivating) requireEmptyVenue(refs);
     }
 
     const dup = await client.query(
@@ -254,7 +259,7 @@ async function updateCinema(id, body, imageFile) {
                  latitude, longitude, phone_number AS "phoneNumber", facilities`,
       [name, city, address, imagePath, isActive, ...location, id]
     );
-    if (!isActive) await deactivateCinema(client, id);
+    if (deactivating) await deactivateCinema(client, id);
     return res.rows[0];
   });
 }

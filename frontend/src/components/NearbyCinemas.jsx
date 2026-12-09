@@ -3,7 +3,7 @@ import { ArrowRight, Check, ChevronDown, Clapperboard, LocateFixed, MapPin, Sear
 import { Link, useLocation } from 'react-router-dom';
 import { fetchCinemas } from '../services/showtimeService';
 import { cinemaDistanceKm } from '../utils/cinemaDistance';
-import { getPreferredCinemaId, setPreferredCinemaId, usePreferredCinema } from '../hooks/usePreferredCinema';
+import { usePreferredCinema } from '../hooks/usePreferredCinema';
 
 const locationMessages = {
   idle: 'Use your location or choose a city.',
@@ -98,7 +98,7 @@ function CinemaImage({ cinema }) {
 
 export default function NearbyCinemas({ onOpen }) {
   const { pathname, search } = useLocation();
-  const preferredId = usePreferredCinema();
+  const { preferredId, discardUnavailableGuestPreference } = usePreferredCinema();
   const id = useId();
   const trigger = useRef(null);
   const popup = useRef(null);
@@ -119,11 +119,18 @@ export default function NearbyCinemas({ onOpen }) {
     .map((cinema) => ({ cinema, distance: position ? cinemaDistanceKm(position, cinema) : null }))
     .sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity) || a.cinema.name.localeCompare(b.cinema.name)),
   [catalog, position]);
-  const results = useMemo(() => {
+  const { results, nearestId } = useMemo(() => {
     const term = query.trim().toLowerCase();
-    return ranked.filter(({ cinema }) => (!city || cinema.city === city) &&
+    const matching = ranked.filter(({ cinema }) => (!city || cinema.city === city) &&
       (!term || cinema.name.toLowerCase().includes(term) || cinema.city.toLowerCase().includes(term)));
-  }, [ranked, query, city]);
+    const nearestId = matching[0]?.distance != null ? matching[0].cinema.id : null;
+    const preferredIndex = matching.findIndex(({ cinema }) => cinema.id === preferredId);
+    if (preferredIndex > 0) {
+      const [preferred] = matching.splice(preferredIndex, 1);
+      matching.unshift(preferred);
+    }
+    return { results: matching, nearestId };
+  }, [ranked, query, city, preferredId]);
   const hasMappedCinemas = ranked[0]?.distance != null;
 
   function close() {
@@ -166,6 +173,10 @@ export default function NearbyCinemas({ onOpen }) {
     locationAttempt.current++;
   }, []);
 
+  useEffect(() => {
+    if (catalog) discardUnavailableGuestPreference((saved) => !catalog.some((cinema) => cinema.id === saved));
+  }, [catalog, discardUnavailableGuestPreference]);
+
   async function loadCinemas() {
     if (listPending.current) return;
     listPending.current = true;
@@ -173,8 +184,6 @@ export default function NearbyCinemas({ onOpen }) {
     try {
       const response = await fetchCinemas();
       setCatalog(response.cinemas);
-      const saved = getPreferredCinemaId();
-      if (saved !== null && !response.cinemas.some((cinema) => cinema.id === saved)) setPreferredCinemaId(null);
     } catch {
       setLoadError('Cinemas could not be loaded. Please try again.');
     } finally {
@@ -259,15 +268,17 @@ export default function NearbyCinemas({ onOpen }) {
           <button type="button" onClick={loadCinemas} className={control}>Try again</button>
         </div> : catalog === null ? <p role="status" className="p-3 text-sm text-neutral-300">Loading cinemas…</p>
           : results.length === 0 ? <p role="status" className="p-3 text-sm text-neutral-300">{query.trim() || city ? 'No cinemas match your search.' : 'No cinemas are currently available.'}</p>
-          : results.map(({ cinema, distance }, index) => {
-            const nearest = index === 0 && distance !== null;
-            return <article key={cinema.id} className={`flex gap-2.5 rounded-xl border p-2.5 ${nearest ? 'border-red-500/55 bg-red-950/45' : 'border-white/10 bg-white/[0.04]'}`}>
+          : results.map(({ cinema, distance }) => {
+            const nearest = cinema.id === nearestId;
+            const preferred = cinema.id === preferredId;
+            const border = preferred ? 'border-red-400/35' : nearest ? 'border-red-500/55' : 'border-white/10';
+            return <article key={cinema.id} className={`flex gap-2.5 rounded-xl border p-2.5 ${border} ${nearest ? 'bg-red-950/45' : 'bg-white/[0.04]'}`}>
               <CinemaImage key={cinema.imagePath} cinema={cinema} />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <h3 className="break-words text-sm font-bold">{cinema.name}</h3>
                   {nearest && <span className="rounded-full bg-red-500/20 px-2 py-0.5 text-[11px] font-semibold text-red-200">Nearest</span>}
-                  {cinema.id === preferredId && <span className="rounded-full border border-red-400/30 px-2 py-0.5 text-[11px] text-red-200">Preferred</span>}
+                  {preferred && <span className="rounded-full border border-red-400/30 px-2 py-0.5 text-[11px] text-red-200">Preferred</span>}
                 </div>
                 <p className="mt-0.5 text-xs text-neutral-300">{cinema.city}{distance !== null && <span className="ml-2 font-semibold text-red-200">{distanceFormat.format(distance)} km</span>}</p>
                 <p className="mt-1 break-words text-xs leading-relaxed text-neutral-300">{cinema.address}</p>

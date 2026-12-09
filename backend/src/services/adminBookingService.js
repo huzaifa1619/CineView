@@ -103,7 +103,7 @@ async function readBookings(conn, {
        m.poster_path AS "posterPath",
        m.age_rating AS "ageRating",
        c.id AS "cinemaId",
-       c.name AS "cinemaName",
+       b.cinema_name AS "cinemaName",
        ch.name AS "hallName",
        s.start_time AS "showtimeStart",
        s.screening_format AS "screeningFormat",
@@ -168,9 +168,9 @@ async function getAdminBookingDetail(idOrRef) {
        m.poster_path AS "posterPath",
        m.age_rating AS "ageRating",
        m.duration_minutes AS "durationMinutes",
-       c.name AS "cinemaName",
-       c.city AS "cinemaCity",
-       c.address AS "cinemaAddress",
+       b.cinema_name AS "cinemaName",
+       b.cinema_city AS "cinemaCity",
+       b.cinema_address AS "cinemaAddress",
        ch.name AS "hallName",
        ch.hall_type AS "hallType",
        s.start_time AS "showtimeStart",
@@ -181,7 +181,6 @@ async function getAdminBookingDetail(idOrRef) {
      JOIN showtimes s ON s.id = b.showtime_id
      JOIN movies m ON m.id = s.movie_id
      JOIN cinema_halls ch ON ch.id = s.hall_id
-     JOIN cinemas c ON c.id = ch.cinema_id
      WHERE ${whereSql}
      LIMIT 1`,
     [param]

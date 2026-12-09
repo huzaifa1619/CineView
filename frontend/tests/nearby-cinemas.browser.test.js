@@ -114,6 +114,18 @@ try {
     await handle.dispose();
   }
   const names = (page) => page.$$eval(`${panel} article h3`, (entries) => entries.map(({ textContent }) => textContent));
+  async function changeGuestPreference(page, id) {
+    await page.evaluate((id) => {
+      const key = 'cineview.preferredCinemaId';
+      const newValue = id === null ? null : String(id);
+      if (newValue === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, newValue);
+      window.dispatchEvent(new StorageEvent('storage', { key, newValue, storageArea: localStorage }));
+    }, id);
+  }
+  const badgeOwner = (page, badge) => page.$$eval(`${panel} article`, (cards, value) => cards
+    .filter((card) => [...card.querySelectorAll('span')].some((span) => span.textContent === value))
+    .map((card) => card.querySelector('h3').textContent), badge);
   async function save(page, filename) {
     if (capture) await page.screenshot({ path: path.join(screenshotDir, filename) });
   }
@@ -136,15 +148,34 @@ try {
   await page.waitForSelector(`${panel} article`);
   assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Search cinema or city');
   assert.equal(await page.evaluate(() => window.locationRequests), 0);
+  assert.deepEqual(await names(page), ['Atlas Cinema', 'Harbor Cinema', 'Metro Cinema']);
+  await changeGuestPreference(page, 3);
+  assert.deepEqual(await names(page), ['Metro Cinema', 'Atlas Cinema', 'Harbor Cinema']);
+  assert.deepEqual(await badgeOwner(page, 'Preferred'), ['Metro Cinema']);
+  assert.deepEqual(await badgeOwner(page, 'Nearest'), []);
   const requestCountBeforeLocation = guest.apiRequests.length;
   await button(page, 'Use current location');
   await textIn(page, panel, 'straight-line estimates');
+  assert.deepEqual(await names(page), ['Metro Cinema', 'Harbor Cinema', 'Atlas Cinema']);
+  assert.deepEqual(await badgeOwner(page, 'Nearest'), ['Harbor Cinema']);
+  const [preferredBorder, , regularBorder] = await page.$$eval(`${panel} article`, (cards) => cards.map((card) => getComputedStyle(card).borderTopColor));
+  assert.notEqual(preferredBorder, regularBorder);
+  await changeGuestPreference(page, 1);
+  assert.deepEqual(await names(page), ['Atlas Cinema', 'Harbor Cinema', 'Metro Cinema']);
+  assert.deepEqual(await badgeOwner(page, 'Preferred'), ['Atlas Cinema']);
+  await changeGuestPreference(page, null);
   assert.deepEqual(await names(page), ['Harbor Cinema', 'Atlas Cinema', 'Metro Cinema']);
   assert.match(await page.$eval(`${panel} article`, (card) => card.innerText), /Nearest[\s\S]*2\.2 km/);
   await page.waitForFunction((selector) => !document.querySelector(selector + ' article img'), {}, panel);
   await save(page, 'module-9-phase-b-nearby-desktop.png');
+  await changeGuestPreference(page, 2);
+  assert.deepEqual(await badgeOwner(page, 'Preferred'), ['Harbor Cinema']);
+  assert.deepEqual(await badgeOwner(page, 'Nearest'), ['Harbor Cinema']);
+  await changeGuestPreference(page, 3);
   await page.type(search, 'harbor city');
   assert.deepEqual(await names(page), ['Harbor Cinema']);
+  assert.deepEqual(await badgeOwner(page, 'Preferred'), []);
+  await changeGuestPreference(page, 2);
   await page.$eval(search, (node) => node.select());
   await page.keyboard.press('Backspace');
   await page.focus(city);
@@ -163,6 +194,9 @@ try {
     return [style.scrollbarWidth, style.scrollbarColor];
   }), ['thin', 'rgb(113, 55, 68) rgb(27, 21, 26)']);
   assert.deepEqual(await names(page), ['Atlas Cinema', 'Metro Cinema']);
+  assert.deepEqual(await badgeOwner(page, 'Nearest'), ['Atlas Cinema']);
+  assert.deepEqual(await badgeOwner(page, 'Preferred'), []);
+  await changeGuestPreference(page, null);
   await page.type(search, 'Metro');
   assert.deepEqual(await names(page), ['Metro Cinema']);
   assert.doesNotMatch(await page.$eval(`${panel} article`, (node) => node.innerText), /Nearest| km/);

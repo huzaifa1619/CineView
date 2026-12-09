@@ -26,7 +26,8 @@ const empty = { latitude: null, longitude: null, phoneNumber: null, facilities: 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=', 'base64');
 const ids = [];
 const users = [];
-let admin, customer, movieId;
+const movieIds = [];
+let admin, customer;
 
 async function account(role) {
   const email = `${randomUUID()}@example.com`;
@@ -51,9 +52,10 @@ before(async () => {
 
 after(async () => {
   try {
+    if (users.length) await pool.query('DELETE FROM bookings WHERE user_id = ANY($1::int[])', [users]);
     if (users.length) await pool.query('DELETE FROM users WHERE id = ANY($1::int[])', [users]);
     if (ids.length) await pool.query('DELETE FROM cinemas WHERE id = ANY($1::int[])', [ids]);
-    if (movieId) await pool.query('DELETE FROM movies WHERE id = $1', [movieId]);
+    if (movieIds.length) await pool.query('DELETE FROM movies WHERE id = ANY($1::int[])', [movieIds]);
   } finally {
     await pool.end();
     for (const folder of ['movies', 'cinemas']) {
@@ -67,6 +69,19 @@ after(async () => {
 
 function create(body) {
   return csrf(admin.post('/api/admin/cinemas')).send(body);
+}
+
+async function createScreeningVenue(label) {
+  const cinema = await cinemas.createCinema({ ...venue, name: `${label} ${tag}` });
+  ids.push(cinema.id);
+  const hall = await cinemas.createHall({ cinemaId: cinema.id, name: 'Location test hall', totalRows: 4, totalCols: 4 });
+  const { rows: [movie] } = await pool.query(
+    `INSERT INTO movies (title, slug, description, duration_minutes, release_date, age_rating, poster_path, backdrop_path)
+     VALUES ($1, $2, 'Location test fixture', 90, CURRENT_DATE, 'PG', '/poster.jpg', '/backdrop.jpg') RETURNING id`,
+    [`Location Test ${label} ${tag}`, randomUUID()]
+  );
+  movieIds.push(movie.id);
+  return { cinema, hallId: hall.id, movieId: movie.id };
 }
 
 test('legacy-style insert defaults to missing coordinates, phone and an empty facilities list', async () => {
@@ -159,20 +174,13 @@ test('admin cinema integrations require an authenticated administrator', async (
 });
 
 test('metadata edits preserve a live hold and working cinema, showtime and seat endpoints', async () => {
-  const cinema = await cinemas.createCinema({ ...venue, name: `Screening ${tag}` });
-  ids.push(cinema.id);
-  const hall = await cinemas.createHall({ cinemaId: cinema.id, name: 'Location test hall', totalRows: 4, totalCols: 4 });
-  const { rows: [movie] } = await pool.query(
-    `INSERT INTO movies (title, slug, description, duration_minutes, release_date, age_rating, poster_path, backdrop_path)
-     VALUES ($1, $2, 'Location test fixture', 90, CURRENT_DATE, 'PG', '/poster.jpg', '/backdrop.jpg') RETURNING id`,
-    [`Location Test ${tag}`, tag]
-  );
-  movieId = movie.id;
+  const { cinema, hallId, movieId } = await createScreeningVenue('Reserved screening');
   const startTime = new Date(Date.now() + 86400000).toISOString();
-  const showtime = await screenings.createAdminShowtime({ movieId, hallId: hall.id, startTime, screeningFormat: '2D', basePrice: 1000 });
+  const showtime = await screenings.createAdminShowtime({ movieId, hallId, startTime, screeningFormat: '2D', basePrice: 1000 });
   const before = await customer.agent.get(`/api/showtimes/${showtime.id}/seats`).expect(200);
   const hold = await reservations.createReservation(customer.id, showtime.id, [before.body.seats[0].id]);
   await csrf(admin.put(`/api/admin/cinemas/${cinema.id}`)).send({ latitude: 0, longitude: 0 }).expect(200);
+  await csrf(admin.put(`/api/admin/cinemas/${cinema.id}`)).send({ address: 'Blocked while held' }).expect(409);
   await csrf(admin.put(`/api/admin/cinemas/${cinema.id}`)).send({ isActive: false }).expect(409);
   await request(app).get(`/api/showtimes/${showtime.id}`).expect(200)
     .expect(({ body }) => assert.equal(body.showtime.cinema.id, cinema.id));
@@ -186,4 +194,79 @@ test('metadata edits preserve a live hold and working cinema, showtime and seat 
       assert.equal(body.activeReservation.expiresAt, new Date(hold.expiresAt).toISOString());
       assert.deepEqual(body.activeReservation.seatIds, [before.body.seats[0].id]);
     });
+  await pool.query("UPDATE seat_reservations SET expires_at = NOW() - INTERVAL '1 minute' WHERE id = $1", [hold.reservationId]);
+  await csrf(admin.put(`/api/admin/cinemas/${cinema.id}`)).send({ address: 'Allowed after the hold expires' }).expect(200);
+});
+
+test('only confirmed bookings at screenings that have not ended block venue identity edits', async () => {
+  const { cinema, hallId, movieId } = await createScreeningVenue('Booked screening');
+  const otherHall = await cinemas.createHall({ cinemaId: cinema.id, name: 'Second test hall', totalRows: 4, totalCols: 4 });
+  async function booking(startOffsetMinutes, endOffsetMinutes, screeningHallId = hallId) {
+    const { rows: [showtime] } = await pool.query(
+      `INSERT INTO showtimes (movie_id, hall_id, start_time, end_time, base_price)
+       VALUES ($1, $2, NOW() + $3 * INTERVAL '1 minute', NOW() + $4 * INTERVAL '1 minute', 1000)
+       RETURNING id`, [movieId, screeningHallId, startOffsetMinutes, endOffsetMinutes]
+    );
+    const token = randomUUID().replaceAll('-', '');
+    const reference = `CV-${token.slice(0, 12).toUpperCase()}`;
+    const { rows: [row] } = await pool.query(
+      `INSERT INTO bookings (user_id, showtime_id, total_amount, booking_reference, ticket_token)
+       VALUES ($1, $2, 1000, $3, $4) RETURNING id`, [customer.id, showtime.id, reference, token]
+    );
+    return { id: row.id, token, reference, showtimeId: showtime.id };
+  }
+
+  const original = { cinemaName: cinema.name, cinemaCity: cinema.city, cinemaAddress: cinema.address };
+  const edit = () => csrf(admin.put(`/api/admin/cinemas/${cinema.id}`));
+  const firstRename = { name: `Renamed ${tag}`, city: `Moved ${tag}`, address: '22 Test Avenue' };
+  const past = await booking(-30, -10);
+  await edit().send(firstRename).expect(200);
+  await request(app).get(`/api/cinemas/${cinema.id}`).expect(200).expect(({ body }) => {
+    const { name, city, address } = body.cinema;
+    assert.deepEqual({ name, city, address }, firstRename);
+  });
+  function assertVenue({ cinemaName, cinemaCity, cinemaAddress }) {
+    assert.deepEqual({ cinemaName, cinemaCity, cinemaAddress }, original);
+  }
+  await customer.agent.get('/api/bookings').expect(200).expect(({ body }) => {
+    const historical = body.bookings.find((item) => item.bookingReference === past.reference);
+    assert.equal(historical.isPast, true);
+    assertVenue(historical.showtime);
+  });
+  await customer.agent.get(`/api/bookings/${past.reference}`).expect(200)
+    .expect(({ body }) => assertVenue(body.booking.showtime));
+  await customer.agent.get(`/api/bookings/${past.reference}/ticket`).expect(200)
+    .expect(({ body }) => assertVenue(body.ticket.showtime));
+  await request(app).get(`/api/tickets/verify/${past.token}`).expect(200)
+    .expect(({ body }) => assert.equal(body.verification.cinemaName, original.cinemaName));
+  await admin.get(`/api/admin/bookings/${past.id}`).expect(200)
+    .expect(({ body }) => assertVenue(body.booking));
+  await admin.get('/api/admin/bookings').query({ q: past.reference }).expect(200)
+    .expect(({ body }) => assert.equal(body.bookings[0].cinemaName, original.cinemaName));
+  await admin.get(`/api/admin/users/${customer.id}`).expect(200)
+    .expect(({ body }) => assert.equal(body.bookings.find((item) => item.id === past.id).cinemaName, original.cinemaName));
+
+  const future = await booking(1440, 1530, otherHall.id);
+  await edit().send({ name: 'Blocked name' }).expect(409);
+  await edit().send({ city: 'Blocked city' }).expect(409);
+  await edit().send({ address: 'Blocked address' }).expect(409);
+  await edit().field(firstRename).field('latitude', '0').field('longitude', '0')
+    .field('phoneNumber', '051 555 0100').field('facilities', '["Parking"]')
+    .attach('image', png, 'venue.png').expect(200)
+    .expect(({ body }) => {
+      assert.deepEqual(optional(body.cinema), { latitude: 0, longitude: 0, phoneNumber: '051 555 0100', facilities: ['Parking'] });
+      assert.match(body.cinema.imagePath, /^\/uploads\/cinemas\//);
+    });
+
+  // The stored end time, rather than movie duration, keeps this screening running.
+  await pool.query("UPDATE showtimes SET start_time = NOW() - INTERVAL '3 hours', end_time = NOW() + INTERVAL '1 hour' WHERE id = $1", [future.showtimeId]);
+  await edit().send({ address: 'Blocked while running' }).expect(409);
+  await pool.query("UPDATE bookings SET booking_status = 'cancelled' WHERE id = $1", [future.id]);
+  await edit().send({ address: 'Allowed after cancellation' }).expect(200);
+  await admin.get(`/api/admin/bookings/${future.id}`).expect(200).expect(({ body }) => {
+    const { cinemaName, cinemaCity, cinemaAddress, bookingStatus } = body.booking;
+    assert.deepEqual({ cinemaName, cinemaCity, cinemaAddress, bookingStatus }, {
+      cinemaName: firstRename.name, cinemaCity: firstRename.city, cinemaAddress: firstRename.address, bookingStatus: 'cancelled',
+    });
+  });
 });

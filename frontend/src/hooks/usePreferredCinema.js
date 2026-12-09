@@ -1,10 +1,13 @@
-import { useSyncExternalStore } from 'react';
+import { createContext, useContext, useSyncExternalStore } from 'react';
 
+export const PreferredCinemaContext = createContext(null);
+
+// Keep legacy browser selections available to guests only.
 const key = 'cineview.preferredCinemaId';
 const changeEvent = 'cineview:preferred-cinema';
 let memoryValue = null;
 
-export function getPreferredCinemaId() {
+export function getGuestPreference() {
   try {
     const value = localStorage.getItem(key);
     return /^\d+$/.test(value ?? '') && Number(value) > 0 && Number(value) <= 2147483647 ? Number(value) : null;
@@ -13,7 +16,7 @@ export function getPreferredCinemaId() {
   }
 }
 
-export function setPreferredCinemaId(id) {
+export function setGuestPreference(id) {
   memoryValue = id;
   try {
     if (id === null) localStorage.removeItem(key);
@@ -34,6 +37,10 @@ function subscribe(onChange) {
   };
 }
 
+export function useGuestPreference() {
+  return useSyncExternalStore(subscribe, getGuestPreference, () => null);
+}
+
 export function usePreferredCinema() {
-  return useSyncExternalStore(subscribe, getPreferredCinemaId, () => null);
+  return useContext(PreferredCinemaContext);
 }

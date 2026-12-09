@@ -29,7 +29,7 @@ function formatTimePkt(iso) {
 
 /**
  * Lists all bookings for the authenticated user, classified into upcoming and past
- * using showtime start_time + movie duration_minutes.
+ * using the stored screening end time.
  */
 async function listUserBookings(userId) {
   const res = await db.query(
@@ -37,7 +37,7 @@ async function listUserBookings(userId) {
             s.id AS showtime_id, s.start_time,
             s.end_time AS screening_end_time,
             ch.name AS hall_name, ch.hall_type, s.screening_format,
-            c.name  AS cinema_name, c.city AS cinema_city,
+            b.cinema_name, b.cinema_city, b.cinema_address,
             m.id    AS movie_id, m.title AS movie_title,
             m.poster_path AS movie_poster_path,
             m.duration_minutes AS movie_duration_minutes,
@@ -67,7 +67,6 @@ async function listUserBookings(userId) {
        FROM bookings b
        JOIN showtimes s      ON s.id  = b.showtime_id
        JOIN cinema_halls ch  ON ch.id = s.hall_id
-       JOIN cinemas c        ON c.id  = ch.cinema_id
        JOIN movies m         ON m.id  = s.movie_id
       WHERE b.user_id = $1
       ORDER BY s.start_time DESC, b.id DESC`,
@@ -107,6 +106,7 @@ async function listUserBookings(userId) {
         screeningEndTime: row.screening_end_time,
         cinemaName: row.cinema_name,
         cinemaCity: row.cinema_city,
+        cinemaAddress: row.cinema_address,
         hallName: row.hall_name,
         hallType: row.hall_type,
         screeningFormat: row.screening_format,
@@ -145,7 +145,7 @@ async function getTicketByReference(bookingReference, userId, { isAdmin = false 
             s.id AS showtime_id, s.start_time,
             s.end_time AS screening_end_time,
             ch.name AS hall_name, ch.hall_type, s.screening_format,
-            c.name  AS cinema_name, c.city AS cinema_city,
+            b.cinema_name, b.cinema_city, b.cinema_address,
             m.id    AS movie_id, m.title AS movie_title,
             m.poster_path AS movie_poster_path,
             m.duration_minutes AS movie_duration_minutes,
@@ -161,7 +161,6 @@ async function getTicketByReference(bookingReference, userId, { isAdmin = false 
        JOIN users u          ON u.id  = b.user_id
        JOIN showtimes s      ON s.id  = b.showtime_id
        JOIN cinema_halls ch  ON ch.id = s.hall_id
-       JOIN cinemas c        ON c.id  = ch.cinema_id
        JOIN movies m         ON m.id  = s.movie_id
       WHERE UPPER(b.booking_reference) = $1
       LIMIT 1`,
@@ -231,6 +230,7 @@ async function getTicketByReference(bookingReference, userId, { isAdmin = false 
       screeningEndTime: row.screening_end_time,
       cinemaName: row.cinema_name,
       cinemaCity: row.cinema_city,
+      cinemaAddress: row.cinema_address,
       hallName: row.hall_name,
       hallType: row.hall_type,
       screeningFormat: row.screening_format,
@@ -256,12 +256,11 @@ async function verifyTicketByToken(token) {
             s.end_time AS screening_end_time,
             s.is_active AS showtime_active,
             ch.name AS hall_name, ch.hall_type, s.screening_format,
-            c.name  AS cinema_name,
+            b.cinema_name,
             m.title AS movie_title
        FROM bookings b
        JOIN showtimes s      ON s.id  = b.showtime_id
        JOIN cinema_halls ch  ON ch.id = s.hall_id
-       JOIN cinemas c        ON c.id  = ch.cinema_id
        JOIN movies m         ON m.id  = s.movie_id
       WHERE b.ticket_token = $1
       LIMIT 1`,

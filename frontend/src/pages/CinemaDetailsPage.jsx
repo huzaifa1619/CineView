@@ -7,7 +7,7 @@ import CinemaNowShowing from '../components/CinemaNowShowing';
 import { fetchCinemaById } from '../services/showtimeService';
 import { hasCoordinates } from '../utils/cinemaDistance';
 import { getFacilityIcon } from '../utils/cinemaFacilities';
-import { getPreferredCinemaId, setPreferredCinemaId, usePreferredCinema } from '../hooks/usePreferredCinema';
+import { usePreferredCinema } from '../hooks/usePreferredCinema';
 
 const CinemaMap = lazy(() => import('../components/CinemaMap'));
 
@@ -46,7 +46,7 @@ function LocationPanel({ cinema, address }) {
 }
 
 function CinemaContent({ id, from }) {
-  const preferredId = usePreferredCinema();
+  const { preferredId, disabled, error: preferenceError, retry, setPreferredId, discardUnavailableGuestPreference } = usePreferredCinema();
   const [cinema, setCinema] = useState(null);
   const [error, setError] = useState(null);
   const [attempt, setAttempt] = useState(0);
@@ -55,11 +55,13 @@ function CinemaContent({ id, from }) {
     fetchCinemaById(id, { signal: controller.signal }).then(({ cinema: result }) => setCinema(result))
       .catch((failure) => {
         if (controller.signal.aborted) return;
-        if (failure.status === 404 && String(getPreferredCinemaId()) === id) setPreferredCinemaId(null);
         setError(failure.status ?? 500);
       });
     return () => controller.abort();
   }, [id, attempt]);
+  useEffect(() => {
+    if (error === 404) discardUnavailableGuestPreference((saved) => String(saved) === id);
+  }, [error, id, discardUnavailableGuestPreference]);
 
   const address = cinema && (cinema.address.toLowerCase().includes(cinema.city.toLowerCase())
     ? cinema.address : `${cinema.address}, ${cinema.city}`);
@@ -86,12 +88,14 @@ function CinemaContent({ id, from }) {
         <section className="min-w-0 py-1 lg:border-r lg:border-white/10 lg:pr-5 xl:pr-8">
           <div className="flex items-start justify-between gap-2">
             <h1 className="min-w-0 break-words text-3xl font-bold tracking-tight text-white xl:text-4xl">{cinema.name}</h1>
-            <button type="button" title={preferenceLabel} aria-label={preferenceLabel} aria-pressed={preferred}
-              onClick={() => setPreferredCinemaId(preferred ? null : cinema.id)}
+            <button type="button" title={preferenceLabel} aria-label={preferenceLabel} aria-pressed={preferred} disabled={disabled}
+              onClick={() => setPreferredId(preferred ? null : cinema.id)}
               className={`grid size-9 shrink-0 place-items-center rounded-full border text-red-300 hover:bg-red-950 focus-visible:outline focus-visible:outline-red-400 ${preferred ? 'border-red-400/60 bg-red-950/65' : 'border-white/15 bg-white/5'}`}>
               <Heart size={17} fill={preferred ? 'currentColor' : 'none'} aria-hidden="true" />
             </button>
           </div>
+          {preferenceError && <p role="alert" className="mt-2 text-xs text-red-200">{preferenceError}{retry &&
+            <button type="button" onClick={retry} className="ml-2 underline">Try again</button>}</p>}
           <address className="mt-4 space-y-3 text-sm leading-relaxed text-neutral-200 not-italic">
             <p className="flex items-start gap-2.5"><MapPin size={18} className="mt-0.5 shrink-0 text-red-300" aria-hidden="true" /><span>{address}</span></p>
             <p className="flex items-center gap-2.5"><Phone size={17} className="shrink-0 text-red-300" aria-hidden="true" />

@@ -135,7 +135,7 @@ async function getBookingByReference(bookingReference, userId, conn = db) {
             b.total_amount, b.booking_status, b.created_at, b.confirmed_at, ${cancellationFields},
             s.start_time, s.end_time, s.screening_format,
             ch.name AS hall_name, ch.hall_type,
-            c.name  AS cinema_name, c.city AS cinema_city,
+            b.cinema_name, b.cinema_city, b.cinema_address,
             m.id    AS movie_id, m.title AS movie_title,
             m.poster_path AS movie_poster_path,
             m.duration_minutes AS movie_duration_minutes,
@@ -151,7 +151,6 @@ async function getBookingByReference(bookingReference, userId, conn = db) {
        FROM bookings b
        JOIN showtimes s      ON s.id  = b.showtime_id
        JOIN cinema_halls ch  ON ch.id = s.hall_id
-       JOIN cinemas c        ON c.id  = ch.cinema_id
        JOIN movies m         ON m.id  = s.movie_id
        LEFT JOIN payments p  ON p.booking_id = b.id AND p.payment_status = 'succeeded'
       WHERE UPPER(b.booking_reference) = $1
@@ -204,6 +203,7 @@ async function getBookingByReference(bookingReference, userId, conn = db) {
       endTime: row.end_time,
       cinemaName: row.cinema_name,
       cinemaCity: row.cinema_city,
+      cinemaAddress: row.cinema_address,
       hallName: row.hall_name,
       hallType: row.hall_type,
       screeningFormat: row.screening_format,

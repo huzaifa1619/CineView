@@ -224,7 +224,7 @@ async function readDashboard(conn, { range = '30d' } = {}) {
        u.email AS "customerEmail",
        m.title AS "movieTitle",
        m.poster_path AS "posterPath",
-       c.name AS "cinemaName",
+       b.cinema_name AS "cinemaName",
        ch.name AS "hallName",
        s.start_time AS "showtimeStart",
        COALESCE(
@@ -237,10 +237,9 @@ async function readDashboard(conn, { range = '30d' } = {}) {
      JOIN showtimes s ON s.id = b.showtime_id
      JOIN movies m ON m.id = s.movie_id
      JOIN cinema_halls ch ON ch.id = s.hall_id
-     JOIN cinemas c ON c.id = ch.cinema_id
      LEFT JOIN booking_seats bs ON bs.booking_id = b.id
      WHERE b.booking_status = 'confirmed' AND b.created_at >= ${periodStart}
-     GROUP BY b.id, u.id, m.id, c.id, ch.id, s.id
+     GROUP BY b.id, u.id, m.id, ch.id, s.id
      ORDER BY b.created_at DESC
      LIMIT 6`,
     [days]
