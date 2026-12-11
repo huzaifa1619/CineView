@@ -50,7 +50,12 @@ function mapShowtime(row) {
 
 async function getSavedShowtime(client, id) {
   const { rows } = await client.query(`${SHOWTIME_ROWS} WHERE s.id = $1`, [id]);
+  if (!rows.length) throw new ApiError(404, 'Showtime not found.');
   return mapShowtime(rows[0]);
+}
+
+async function getAdminShowtime(id) {
+  return getSavedShowtime(db, id);
 }
 
 async function listAdminShowtimes({
@@ -361,6 +366,7 @@ async function cancelAdminShowtime(id) {
 
 module.exports = {
   listAdminShowtimes,
+  getAdminShowtime,
   createAdminShowtime,
   updateAdminShowtime,
   cancelAdminShowtime,

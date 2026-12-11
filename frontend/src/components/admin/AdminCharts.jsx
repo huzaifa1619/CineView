@@ -25,7 +25,7 @@ export function MiniSparkline({ color = '#E50914', points = [] }) {
   );
 }
 
-export function TrendAreaChart({ data = [], valueKey = 'revenue', formatValue = (v) => v }) {
+export function TrendAreaChart({ data = [], valueKey = 'revenue', formatValue = (v) => v, labelSize = 13 }) {
   const [hoverIdx, setHoverIdx] = useState(null);
   const gradientId = useId();
 
@@ -99,7 +99,8 @@ export function TrendAreaChart({ data = [], valueKey = 'revenue', formatValue = 
                 x={padL - 8}
                 y={y + 4}
                 textAnchor="end"
-                className="fill-zinc-400 text-[13px]"
+                className="fill-zinc-400"
+                fontSize={labelSize}
               >
                 {labelVal >= 1000 ? `${(labelVal / 1000).toFixed(labelVal >= 10000 ? 0 : 1)}K` : labelVal}
               </text>
@@ -117,7 +118,8 @@ export function TrendAreaChart({ data = [], valueKey = 'revenue', formatValue = 
                 x={p.x}
                 y={height - 6}
                 textAnchor="middle"
-                className="fill-zinc-400 text-[13px]"
+                className="fill-zinc-400"
+                fontSize={labelSize}
               >
                 {p.label}
               </text>
@@ -158,7 +160,7 @@ export function TrendAreaChart({ data = [], valueKey = 'revenue', formatValue = 
           <div className="font-semibold text-white">{formatValue(hovered[valueKey])}</div>
         </div>
       )}
-      {!values.some((value) => value > 0) && <p className="text-center text-xs text-zinc-400">No {valueKey} activity in this period.</p>}
+      {!values.some((value) => value !== 0) && <p className="text-center text-xs text-zinc-400">No {valueKey} activity in this period.</p>}
     </div>
   );
 }

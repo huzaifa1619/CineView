@@ -76,12 +76,11 @@ async function runTests() {
       [...document.querySelectorAll('button')].find((e) => e.textContent.includes('Watch Trailer'))
     );
     await trailerBtn.asElement().click();
-    await sleep(400);
-    const modalOpen = await page.$('[role="dialog"]').then((el) => !!el);
+    const trailerDialog = '[role="dialog"][aria-label$=" trailer"]';
+    await page.waitForSelector(trailerDialog, { visible: true });
     await page.click('button[aria-label="Close trailer modal"]');
-    await sleep(300);
-    const modalClosed = await page.$('[role="dialog"]').then((el) => !el);
-    results.push({ test: 'Watch Trailer opens and closes modal', pass: modalOpen && modalClosed });
+    await page.waitForSelector(trailerDialog, { hidden: true });
+    results.push({ test: 'Watch Trailer opens and closes modal', pass: true });
 
     // 4. Find Movies search & genre filter + Clear filters
     await page.type('input[aria-label="Search movies by title"]', 'Dune');

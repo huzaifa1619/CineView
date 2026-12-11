@@ -15,6 +15,7 @@ const { pool } = require('../src/config/db');
 const cinemas = require('../src/services/adminCinemaService');
 const showtimes = require('../src/services/adminShowtimeService');
 const users = require('../src/services/adminUserService');
+const { getAdminReports } = require('../src/services/adminReportService');
 const reservations = require('../src/services/reservationService');
 const { getCheckoutSummaryByShowtime, simulatePayment } = require('../src/services/paymentService');
 const { seedShowtimes, CINEMAS, getPakistanDateString } = require('../src/scripts/seedShowtimes');
@@ -249,7 +250,8 @@ test('Two administrators cannot concurrently deactivate each other and deactivat
     csrf(a.patch(`/api/admin/users/${second.id}/status`)).send({ isActive: false }),
     csrf(b.patch(`/api/admin/users/${first.id}/status`)).send({ isActive: false }),
   ]);
-  assert.deepEqual(results.map((response) => response.status).sort(), [200, 403]);
+  assert.equal(results.filter((response) => response.status === 200).length, 1);
+  assert.ok(results.some((response) => [401, 403].includes(response.status)));
   const [blockedAccount, blockedSession] = results[0].status === 200 ? [second, b] : [first, a];
   assert.equal((await blockedSession.get('/api/auth/me')).status, 401);
   assert.equal((await blockedSession.get('/api/admin/dashboard')).status, 401);
@@ -454,7 +456,7 @@ test('Booking counts, report metrics and CSV exports use the same filters in Pak
   const admin = await signIn(await createAccount(t, 'admin'));
   const formula = await createAccount(t, 'user', '  =1+1');
 
-  let total;
+  let total, reference;
   for (const venue of [target, unrelated]) {
     const screening = await showtimes.createAdminShowtime(venue.schedule());
     const hold = await reservations.createReservation(venue.user.id, screening.id, [venue.layout.seats[0].id]);
@@ -462,6 +464,7 @@ test('Booking counts, report metrics and CSV exports use the same filters in Pak
     const paid = await checkout(venue.user, hold);
     if (venue === target) {
       total = paid.booking.totalAmount;
+      reference = paid.booking.bookingReference;
       await reservations.createReservation(venue.user.id, screening.id, [venue.layout.seats[1].id]);
       const next = (await pool.query("SELECT ((NOW() AT TIME ZONE 'Asia/Karachi')::date + 1)::text AS date")).rows[0].date;
       // 19:30 UTC falls on the next reporting day in Pakistan.
@@ -477,6 +480,8 @@ test('Booking counts, report metrics and CSV exports use the same filters in Pak
   assert.equal(reports.body.kpis.totalRevenue, total);
   assert.equal(reports.body.kpis.averageBookingValue, total);
   assert.equal(reports.body.kpis.totalBookings, 1);
+  assert.equal(reports.body.kpis.ticketsSold, 1);
+  assert.equal(reports.body.kpis.showtimes, 1);
   assert.equal(reports.body.kpis.bookedSeats, 1);
   const hallReport = reports.body.hallOccupancy[0];
   assert.equal(hallReport.bookedSeats, 1);
@@ -484,9 +489,25 @@ test('Booking counts, report metrics and CSV exports use the same filters in Pak
   assert.equal(hallReport.occupancy, expectedOccupancy);
   assert.equal(reports.body.kpis.avgOccupancy, expectedOccupancy);
   assert.equal(reports.body.statusDistribution.failedPayments, 1);
+  assert.deepEqual(reports.body.paymentDistribution, { succeeded: 1, failed: 1 });
   assert.equal(reports.body.trend[0].revenue, total);
+  assert.equal(reports.body.trend[0].tickets, 1);
   assert.equal(reports.body.topMovies[0].revenue, total);
   assert.equal(reports.body.topCinemas[0].revenue, total);
+  assert.equal(reports.body.recentBookings, undefined);
+  const pdfData = await getAdminReports(query, { includePdfDetails: true });
+  assert.deepEqual(pdfData.screeningFormats, [{ format: '3D', count: 1 }]);
+  assert.deepEqual(pdfData.recentBookings, [{
+    reference,
+    movie: pdfData.topMovies[0].title,
+    cinema: target.cinema.name,
+    seats: [target.layout.seats[0].rowLabel + target.layout.seats[0].seatNumber],
+    amount: total.toFixed(2),
+    status: 'confirmed',
+  }]);
+  const emptyData = await getAdminReports({ ...query, cinemaId: unrelated.cinema.id }, { includePdfDetails: true });
+  assert.deepEqual(emptyData.screeningFormats, []);
+  assert.deepEqual(emptyData.recentBookings, []);
   const mismatched = await admin.get('/api/admin/reports').query({ ...query, cinemaId: unrelated.cinema.id });
   assert.equal(mismatched.status, 200);
   assert.equal(mismatched.body.kpis.totalBookings, 0);
@@ -499,6 +520,36 @@ test('Booking counts, report metrics and CSV exports use the same filters in Pak
   assert.match(csv.text.split('\r\n')[1], new RegExp(',1,' + total + ','));
   assert.match(csv.text.split('\r\n')[2], new RegExp(',1,' + total + ','));
   assert.match(csv.text.split('\r\n')[3], new RegExp(',1,' + total + ','));
+  assert.match(csv.headers['content-disposition'], new RegExp(`cineview-report-${date}_to_${date}\\.csv`));
+  assert.ok(csv.text.includes('Payment Status,Failed,'));
+
+  const pdfRoute = '/api/admin/reports/export/pdf';
+  const customer = request.agent(app);
+  const registration = await csrf(customer.post('/api/auth/register')).send({
+    fullName: 'Report Export Customer',
+    email: `${randomUUID()}@example.com`,
+    password: 'Report-Test-123!',
+    confirmPassword: 'Report-Test-123!',
+  });
+  assert.equal(registration.status, 201);
+  t.after(() => pool.query('DELETE FROM users WHERE id = $1', [registration.body.user.id]));
+  assert.equal((await request(app).get(pdfRoute)).status, 401);
+  assert.equal((await customer.get(pdfRoute)).status, 403);
+  const pdfBytes = (response, callback) => {
+    const chunks = [];
+    response.on('data', (chunk) => chunks.push(chunk));
+    response.on('end', () => callback(null, Buffer.concat(chunks)));
+    response.on('error', callback);
+  };
+  const pdf = await admin.get(pdfRoute).query(query).buffer(true).parse(pdfBytes);
+  assert.equal(pdf.status, 200);
+  assert.match(pdf.headers['content-type'], /^application\/pdf/);
+  assert.match(pdf.headers['content-disposition'], new RegExp(`cineview-report-${date}_to_${date}\\.pdf`));
+  assert.equal(pdf.headers['cache-control'], 'no-store');
+  assert.match(pdf.body.subarray(0, 8).toString(), /^%PDF-/);
+  const emptyPdf = await admin.get(pdfRoute).query({ ...query, cinemaId: unrelated.cinema.id }).buffer(true).parse(pdfBytes);
+  assert.equal(emptyPdf.status, 200);
+  assert.match(emptyPdf.body.subarray(0, 8).toString(), /^%PDF-/);
 
   const market = { cinemaId: target.cinema.id, movieId: target.schedule().movieId };
   const bookings = await admin.get('/api/admin/bookings').query({ ...market, bookingStatus: 'confirmed' });
@@ -519,6 +570,7 @@ test('Booking counts, report metrics and CSV exports use the same filters in Pak
   for (const [endpoint, filters] of [
     ['/api/admin/reports', { endDate: '2026-02-30' }],
     ['/api/admin/reports/export', { startDate: '2026-03-01', endDate: '2026-02-01' }],
+    ['/api/admin/reports/export/pdf', { movieId: 'invalid' }],
     ['/api/admin/reports', { movieId: 'wrong' }],
     ['/api/admin/bookings', { endDate: 'tomorrow' }],
     ['/api/admin/showtimes', { date: 'bad-date' }],

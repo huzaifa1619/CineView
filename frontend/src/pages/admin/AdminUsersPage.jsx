@@ -1,10 +1,12 @@
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Download, Eye, Power, UserCheck, UserMinus, Users } from 'lucide-react';
+import { Download, Eye, Power, Shield, UserCheck, UserMinus, Users } from 'lucide-react';
 import AdminLayout from '../../components/admin/AdminLayout';
 import AdminFilterToolbar from '../../components/admin/AdminFilterToolbar';
-import { AdminConfirm, AdminDialog, AdminKpiCard, AdminNotice, formatDatePkt, formatPkr } from '../../components/admin/AdminUi';
-import { AdminAvatar, AdminEmail, AdminHeading, AdminQueryState, AdminSelect, AdminStatus, AdminTable, secondary, useAdminFilters, useAdminQuery } from '../../components/admin/AdminWorkspace';
+import { AdminButton, AdminConfirm, AdminDialog, AdminKpiCard, formatDatePkt, formatPkr } from '../../components/admin/AdminUi';
+import { AdminOperationHeading } from '../../components/admin/AdminEditor';
+import { useAdminToasts } from '../../components/admin/AdminToasts';
+import { AdminAvatar, AdminEmail, AdminQueryState, AdminSelect, AdminStatus, AdminTable, useAdminFilters, useAdminQuery } from '../../components/admin/AdminWorkspace';
 import { downloadAdminUsersCsv, fetchAdminUserDetail, fetchAdminUsers, updateAdminUserStatus } from '../../services/adminService';
 import { useAuth } from '../../hooks/useAuth';
 
@@ -44,14 +46,13 @@ function UserDetails({ id, onClose }) {
 
 export default function AdminUsersPage() {
   const { user } = useAuth();
+  const { notify, clear } = useAdminToasts();
   const { filters, search, setSearch, change, reset } = useAdminFilters(initial);
   const [detail, setDetail] = useState(null);
   const [target, setTarget] = useState(null);
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [message, setMessage] = useState('');
   const [actionError, setActionError] = useState('');
-  const [exportError, setExportError] = useState('');
   const query = useAdminQuery(useCallback(() => fetchAdminUsers(filters), [filters]));
   const stats = query.data?.stats;
   const canExport = Boolean(query.data && !query.loading && !exporting && search.trim() === (filters.q || ''));
@@ -62,7 +63,7 @@ export default function AdminUsersPage() {
     setActionError('');
     try {
       const response = await updateAdminUserStatus(target.id, !target.isActive);
-      setMessage(response.message);
+      notify(response.message);
       setTarget(null);
       query.retry();
     } catch (failure) {
@@ -75,30 +76,38 @@ export default function AdminUsersPage() {
   async function exportCsv() {
     if (!canExport) return;
     setExporting(true);
-    setExportError('');
+    clear('users-export');
     try {
       await downloadAdminUsersCsv(filters);
-      setMessage('Users CSV downloaded.');
+      notify('Users CSV downloaded.');
     } catch (failure) {
-      setExportError(failure.message);
+      notify(failure.message, { tone: 'error', key: 'users-export', action: exportCsv });
     } finally {
       setExporting(false);
     }
   }
 
-  return <AdminLayout pageTitle="Users">
-    <AdminHeading title="Users" actions={<button type="button" className={secondary} onClick={exportCsv} disabled={!canExport}><Download size={17} />{exporting ? 'Exporting…' : 'Export users CSV'}</button>}>Review customer and administrator accounts, status and booking history.</AdminHeading>
-    <div className="mb-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
-      <AdminKpiCard label="Registered accounts" icon={Users} value={stats?.total_accounts ?? '—'} subtext="All accounts" />
-      <AdminKpiCard label="Active accounts" icon={UserCheck} tone="green" value={stats?.active_accounts ?? '—'} />
-      <AdminKpiCard label="Inactive accounts" icon={UserMinus} tone="amber" value={stats ? stats.total_accounts - stats.active_accounts : '—'} />
-      <AdminKpiCard label="Registered customers" icon={Users} tone="purple" value={stats?.total_customers ?? '—'} subtext={stats ? `${stats.total_accounts - stats.total_customers} administrators` : undefined} />
+  return <AdminLayout pageTitle="Users" heading={<AdminOperationHeading icon={Users} title="Users" description="Manage customer and administrator accounts." />}>
+    <div className="admin-business-metrics mb-5">
+      <AdminKpiCard variant="operations" label="Registered accounts" icon={Users} value={stats?.total_accounts ?? '—'} subtext={stats ? `${stats.total_customers} customers` : undefined} />
+      <AdminKpiCard variant="operations" label="Active accounts" icon={UserCheck} value={stats?.active_accounts ?? '—'} />
+      <AdminKpiCard variant="operations" label="Inactive accounts" icon={UserMinus} value={stats ? stats.total_accounts - stats.active_accounts : '—'} />
+      <AdminKpiCard variant="operations" label="Administrators" icon={Shield} value={stats ? stats.total_accounts - stats.total_customers : '—'} />
     </div>
-    {message && <AdminNotice>{message}</AdminNotice>}
-    {exportError && <AdminNotice error onRetry={exportCsv}>{exportError}</AdminNotice>}
+    <section className="admin-dashboard-panel min-w-0">
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="admin-section-heading">Accounts</h2>
+      <AdminButton icon={Download} onClick={exportCsv} disabled={!canExport}>{exporting ? 'Exporting…' : 'Export users CSV'}</AdminButton>
+    </div>
     <AdminFilterToolbar search={search} setSearch={setSearch} placeholder="Search by name or email" applied={filters}
       defaults={{ role: initial.role, status: initial.status, joinedRange: initial.joinedRange }}
-      sortOptions={[['newest','Newest accounts'],['oldest','Oldest accounts'],['name','Name A?Z']]} onSort={(sort) => change({ sort })}
+      sortOptions={[['newest','Newest accounts'],['oldest','Oldest accounts'],['name','Name A–Z']]} onSort={(sort) => change({ sort })}
+      quickFilters={<div role="group" aria-label="Quick account filters" className="admin-business-quick-filters">
+        {[
+          ['All accounts', 'all', 'all'], ['Active', 'all', 'active'],
+          ['Inactive', 'all', 'inactive'], ['Administrators', 'admin', 'all'],
+        ].map(([label, role, status]) => <AdminButton key={label} aria-pressed={filters.role === role && filters.status === status}
+          onClick={() => change({ role, status })}>{label}</AdminButton>)}
+      </div>}
       onApply={change} onClear={() => reset()}>
       {(draft, edit) => <>
           <AdminSelect label="Role" value={draft.role} onChange={(role) => edit({ role })} options={[[ 'all', 'All roles'], ['user', 'Customer'], ['admin', 'Administrator']]} />
@@ -107,15 +116,17 @@ export default function AdminUsersPage() {
       </>}
     </AdminFilterToolbar>
     <AdminQueryState query={query} label="Loading users…" />
-    {!query.loading && query.data && <AdminTable rows={query.data.users} empty="No accounts match these filters." pagination={{ page: filters.page, limit: filters.limit, total: query.data.total, onPageChange: (page) => change({ page }) }} columns={[
-      ['User', (row) => <div className="flex min-w-36 items-center gap-2"><AdminAvatar name={row.fullName} /><span className="font-semibold text-white">{row.fullName}</span></div>],
-      ['Email', (row) => <AdminEmail value={row.email} />], ['Role', (row) => roleName(row.role)],
-      ['Registered (PKT)', (row) => <span className="whitespace-nowrap">{formatDatePkt(row.createdAt)}</span>], ['Confirmed bookings', (row) => row.totalBookings],
-      ['Status', (row) => <AdminStatus status={row.isActive ? 'active' : 'inactive'} />], ['Actions', (row) => <div className="flex items-center gap-2">
-        <button type="button" className={secondary} aria-label={`View ${row.fullName}`} onClick={() => setDetail(row.id)}><Eye size={16} /></button>
-        {Number(row.id) === Number(user?.id) ? <span className="text-xs text-zinc-400">Your account</span> : <button type="button" className={secondary} aria-label={`${row.isActive ? 'Deactivate' : 'Activate'} ${row.fullName}`} onClick={() => { setActionError(''); setTarget(row); }}><Power size={16} />{row.isActive ? 'Deactivate' : 'Activate'}</button>}
-      </div>],
+    {!query.loading && query.data && <AdminTable minWidth="44rem" rows={query.data.users} empty="No accounts match these filters." pagination={{ page: filters.page, limit: filters.limit, total: query.data.total, onPageChange: (page) => change({ page }) }} columns={[
+      ['User', (row) => <div className="admin-table-person flex items-center gap-2"><AdminAvatar name={row.fullName} /><span className="admin-table-title font-semibold text-white" title={row.fullName}>{row.fullName}</span></div>],
+      ['Email', (row) => <AdminEmail value={row.email} />], ['Role', (row) => <AdminStatus status={row.role} label={roleName(row.role)} />, '7.25rem'],
+      ['Registered (PKT)', (row) => formatDatePkt(row.createdAt), '6rem'], ['Confirmed bookings', (row) => row.totalBookings, '6rem'],
+      ['Status', (row) => <AdminStatus status={row.isActive ? 'active' : 'inactive'} />, '5.5rem'], ['Actions', (row) => <div className="flex items-center gap-1">
+        <AdminButton icon={Eye} className="admin-action" title="View account details" aria-label={`View ${row.fullName}`} onClick={() => setDetail(row.id)} />
+        {Number(row.id) === Number(user?.id) ? <span className="text-xs text-zinc-400">Your account</span> : <AdminButton icon={Power} className="admin-action"
+          aria-label={`${row.isActive ? 'Deactivate' : 'Activate'} ${row.fullName}`} onClick={() => { setActionError(''); setTarget(row); }}>{row.isActive ? 'Deactivate' : 'Activate'}</AdminButton>}
+      </div>, '10.75rem'],
     ]} />}
+    </section>
     {detail && <UserDetails id={detail} onClose={() => setDetail(null)} />}
     {target && <AdminConfirm title={`${target.isActive ? 'Deactivate' : 'Activate'} account?`} onCancel={() => setTarget(null)} onConfirm={changeStatus} busy={busy} error={actionError}>
       {target.isActive ? `${target.fullName} will be signed out of protected services and will be unable to sign in.` : `${target.fullName} will be able to sign in again.`}

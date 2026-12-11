@@ -87,8 +87,9 @@ async function refinementPhoto(page, name, section) {
 
 async function button(page, text, scope = 'body') {
   const handle = await page.waitForFunction((name, rootSelector) =>
-    [...document.querySelectorAll(`${rootSelector} button`)].find((element) =>
-      !element.disabled && element.getClientRects().length && element.textContent.trim() === name), {}, text, scope);
+    [...document.querySelectorAll(`${rootSelector} :is(button, a.admin-button)`)].find((element) =>
+      !element.disabled && element.getClientRects().length && element.textContent.trim() === name), {}, text, scope)
+    .catch((error) => { throw new Error(`Could not find "${text}" in ${scope}`, { cause: error }); });
   await handle.asElement().focus();
   assert.ok(await handle.evaluate((element) => element === document.activeElement), `Could not focus ${text}`);
   await page.keyboard.press('Enter');
@@ -114,7 +115,7 @@ async function fill(page, label, value, scope) { await fillElement(await byLabel
 async function search(page, value) { await fillElement(await page.waitForSelector('input[aria-label=Search]'), value); }
 
 async function rowAction(page, name, label) {
-  const selector = `main tbody button[aria-label=${JSON.stringify(label)}]`;
+  const selector = `main tbody :is(button, a)[aria-label=${JSON.stringify(label)}]`;
   await page.waitForFunction((text, selector) =>
     [...document.querySelectorAll(selector)].some((item) => item.closest('tr').innerText.includes(text)), {}, name, selector);
   await page.locator(selector).click();
@@ -242,20 +243,21 @@ async function openMovieEditor(page, movie) {
   const input = await page.waitForSelector('input[aria-label="Search movies"]');
   await respond(page, 'GET', '/api/admin/movies', () => fillElement(input, movie.title), 200, { q: movie.title });
   const edit = await page.waitForFunction((title) => [...document.querySelectorAll('main tbody tr')]
-    .find((row) => row.innerText.includes(title))?.querySelector('button[title="Edit movie"]'), {}, movie.title);
+    .find((row) => row.innerText.includes(title))?.querySelector('a[title="Edit movie"]'), {}, movie.title);
   await edit.asElement().click();
-  await page.waitForSelector('dialog[open]');
+  await route(page, `/admin/movies/${movie.id}/edit`);
+  await page.waitForSelector('#movie-title');
 }
 
 async function saveMovieEditor(page, id, label = 'Save Changes', status = 200) {
   const endpoint = id ? `/api/admin/movies/${id}` : '/api/admin/movies';
-  const response = await respond(page, id ? 'PUT' : 'POST', endpoint, () => button(page, label, 'dialog[open]'), status);
-  await page.waitForSelector('dialog[open]', { hidden: true });
+  const response = await respond(page, id ? 'PUT' : 'POST', endpoint, () => button(page, label, 'main form'), status);
+  await route(page, '/admin/movies');
   return (await response.json()).movie;
 }
 
 async function verifyMovieEditing(adminPage, customerPage, movie) {
-  const dialog = 'dialog[open]';
+  const editor = 'main form';
   const carousel = 'section[aria-label="Featured Movies Carousel"]';
   const detailsPath = `/movies/${movie.id}`;
   const synopsis = 'Updated in the administrator portal with the original artwork retained.';
@@ -266,7 +268,7 @@ async function verifyMovieEditing(adminPage, customerPage, movie) {
   await openMovieEditor(adminPage, movie);
   const trailerInput = await adminPage.waitForSelector('#movie-trailer');
   await fillElement(trailerInput, 'https://example.com/trailer');
-  await button(adminPage, 'Save Changes', dialog);
+  await button(adminPage, 'Save Changes', editor);
   await adminPage.waitForFunction(() => document.activeElement.id === 'movie-trailer' &&
     document.activeElement.getAttribute('aria-invalid') === 'true');
   const validTrailer = 'https://youtu.be/Wb8Tq_HD4E8?si=example&t=12s';
@@ -391,7 +393,7 @@ async function verifyBackdropPositioning(adminPage, customerPage) {
   }
 
   await adminPage.setCacheEnabled(false);
-  await open(adminPage, '/admin/movies?create=1');
+  await open(adminPage, '/admin/movies/new');
   await adminPage.waitForSelector(`${section} input[type="range"]`);
   assert.deepEqual(await controls(), [50, 50]);
   const title = process.env.CINEVIEW_BACKDROP_SCREENSHOT_ARTWORK ? 'Avengers: Doomsday - Crop Review' : `Backdrop Crop Review ${id}`;
@@ -401,15 +403,16 @@ async function verifyBackdropPositioning(adminPage, customerPage) {
   await adminPage.select('#movie-status', 'coming_soon');
   await adminPage.click('#movie-featured-cb');
   await fillElement(await adminPage.$('#movie-featured-order'), 1);
+  await adminPage.$eval('main fieldset legend', (legend) => legend.parentElement.querySelector('button').click());
   const artwork = path.join(root, 'frontend', 'public', 'images', 'movies');
   await (await adminPage.$('#movie-poster')).uploadFile(path.join(artwork, 'dune-part-two-poster.jpg'));
   await (await adminPage.$('#movie-backdrop')).uploadFile(
     process.env.CINEVIEW_BACKDROP_SCREENSHOT_ARTWORK || path.join(artwork, 'inside-out-2-backdrop.jpg')
   );
-  await adminPage.click(`${section} summary`);
+  await (await adminPage.waitForFunction(() => [...document.querySelectorAll('main summary')].find((el) => el.textContent === 'Live hero preview'))).asElement().click();
   await imageReady(adminPage, preview('Desktop'));
   assert.ok(await adminPage.$eval(`${preview('Desktop')} img`, (img) => img.src.startsWith('blob:')));
-  const created = await saveMovieEditor(adminPage, null, 'Create Movie', 201);
+  const created = await saveMovieEditor(adminPage, null, 'Save Movie', 201);
   fixtures.movies.push(created.id);
   assert.equal(created.backdropPositionX, 50);
   assert.equal(created.backdropPositionY, 50);
@@ -424,7 +427,7 @@ async function verifyBackdropPositioning(adminPage, customerPage) {
   await openMovieEditor(adminPage, created);
   assert.deepEqual(await controls(), [50, 50]);
   await captureImage(adminPage, '01-positioning-controls', section);
-  await adminPage.click(`${section} summary`);
+  await (await adminPage.waitForFunction(() => [...document.querySelectorAll('main summary')].find((el) => el.textContent === 'Live hero preview'))).asElement().click();
   await imageReady(adminPage, preview('Desktop'));
   assert.deepEqual(await dimensions(adminPage, preview('Desktop')), desktopSize);
   assert.equal(await adminPage.$eval(`${preview('Desktop')} img`, (img) => new URL(img.src).pathname), created.backdropPath);
@@ -451,7 +454,7 @@ async function verifyBackdropPositioning(adminPage, customerPage) {
   await customerPage.setViewport({ width: 390, height: 844 });
   await open(customerPage, '/');
   await selectSlide(created.id);
-  await button(adminPage, 'Mobile', section);
+  await button(adminPage, 'Mobile', '[aria-label="Hero preview viewport"]');
   await imageReady(adminPage, preview('Mobile'));
   const mobilePreviewSize = await dimensions(adminPage, preview('Mobile'));
   const mobileHomepageSize = await dimensions(customerPage, customerHero);
@@ -464,7 +467,7 @@ async function verifyBackdropPositioning(adminPage, customerPage) {
   await setPosition(70, 0);
   assert.equal(await position(adminPage, preview('Mobile')), '70% 0%');
   await captureImage(adminPage, '05-mobile-hero-preview', section);
-  await button(adminPage, 'Desktop', section);
+  await button(adminPage, 'Desktop', '[aria-label="Hero preview viewport"]');
   await imageReady(adminPage, preview('Desktop'));
   assert.equal(await position(adminPage, preview('Desktop')), '70% 0%');
   await captureImage(adminPage, '02-live-hero-preview', section);
@@ -474,8 +477,8 @@ async function verifyBackdropPositioning(adminPage, customerPage) {
 
   await openMovieEditor(adminPage, created);
   assert.deepEqual(await controls(), [70, 0]);
-  await button(adminPage, 'Cancel', 'dialog[open]');
-  await adminPage.waitForSelector('dialog[open]', { hidden: true });
+  await button(adminPage, 'Cancel', 'main form');
+  await route(adminPage, '/admin/movies');
   await customerPage.setViewport({ width: 1440, height: 900 });
   await open(customerPage, '/');
   const featured = await selectSlide(created.id);
@@ -487,7 +490,7 @@ async function verifyBackdropPositioning(adminPage, customerPage) {
   assert.notEqual(await position(customerPage, customerHero), '70% 0%');
 
   await openMovieEditor(adminPage, created);
-  await adminPage.click(`${section} summary`);
+  await (await adminPage.waitForFunction(() => [...document.querySelectorAll('main summary')].find((el) => el.textContent === 'Live hero preview'))).asElement().click();
   await adminPage.select('#movie-status', 'inactive');
   await adminPage.waitForFunction((selector) => document.querySelector(selector)?.textContent.includes('Archived'), {}, preview('Desktop'));
   await adminPage.select('#movie-status', 'coming_soon');
@@ -546,7 +549,7 @@ async function verifyResponsiveAdmin(page, paths, customer) {
     await page.setViewport({ width, height });
     for (const section of paths) {
       await open(page, `/admin/${section}`);
-      await page.waitForSelector('main h1', { visible: true });
+      await page.waitForSelector('.admin-shell header h1', { visible: true });
       await page.waitForFunction(() => !document.querySelector('main [role=status]'));
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${section} leaked horizontal scroll at ${width}`);
     }
@@ -554,7 +557,7 @@ async function verifyResponsiveAdmin(page, paths, customer) {
   await open(page, '/admin/users');
   await respond(page, 'GET', '/api/admin/users', () => search(page, customer.email), 200, { q: customer.email });
   await page.waitForFunction(() => {
-    const table = document.querySelector('[aria-label="Scrollable results table"]');
+    const table = document.querySelector('[aria-label="Results table"]');
     return table && table.scrollWidth > table.clientWidth;
   });
   await rowAction(page, customer.name, `View ${customer.name}`);
@@ -568,14 +571,11 @@ async function verifyResponsiveAdmin(page, paths, customer) {
   await page.waitForSelector('main tbody tr');
   await phaseEPhoto(page, '07', 'mobile-admin-showtimes');
   await button(page, 'Add Showtime');
-  await page.waitForSelector('dialog[open]');
-  assert.ok(await page.$eval('dialog[open]', (dialog) => {
-    const rect = dialog.getBoundingClientRect();
-    const close = dialog.querySelector('button[aria-label="Close dialog"]').getBoundingClientRect();
-    return rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight && close.top >= 0;
-  }));
-  await page.keyboard.press('Escape');
-  await page.waitForSelector('dialog[open]', { hidden: true });
+  await route(page, '/admin/showtimes/new');
+  await page.waitForSelector('main form select');
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  await button(page, 'Back', 'main');
+  await route(page, '/admin/showtimes');
   await page.setViewport({ width: 1600, height: 1050 });
   passed('Phase E all seven admin pages at desktop, tablet and mobile widths; mobile table, dialog and sidebar');
 }
@@ -677,7 +677,7 @@ async function run() {
   }
   await adminPage.reload({ waitUntil: 'domcontentloaded' });
   await route(adminPage, '/admin/reports');
-  await adminPage.waitForSelector('nav[aria-label=Breadcrumb]');
+  await see(adminPage, 'Reports & Analytics');
   await adminPage.click('header a[href="/"]'); await route(adminPage, '/');
   await adminPage.waitForSelector('nav[aria-label="Primary navigation"]');
   passed('all seven admin routes, guards, default and explicit admin redirects, refresh and customer site return');
@@ -693,70 +693,72 @@ async function run() {
 
   stage = 'Showtime creation, editing, conflicts and calendar';
   await open(adminPage, '/admin/dashboard');
-  await adminPage.waitForSelector('a[href="/admin/showtimes?create=1"]');
-  await adminPage.click('a[href="/admin/showtimes?create=1"]');
-  await adminPage.waitForSelector('dialog[open]');
+  await adminPage.locator('a[href="/admin/showtimes/new"]').click();
+  await route(adminPage, '/admin/showtimes/new');
   const dialog = 'dialog[open]';
+  const editor = 'main form';
   const date = day(1);
   async function completeShowtime(time) {
-    await select(adminPage, 'Movie', movie.id, dialog);
-    await select(adminPage, 'Cinema', otherCinema.id, dialog);
-    await select(adminPage, 'Hall', otherHall.id, dialog);
-    assert.equal(await (await byLabel(adminPage, 'Screening format', 'select', dialog)).evaluate((element) => element.value), 'VIP');
-    await select(adminPage, 'Cinema', cinema.id, dialog);
-    const hallOptions = await (await byLabel(adminPage, 'Hall', 'select', dialog)).evaluate((element) => [...element.options].map((option) => option.value));
+    await select(adminPage, 'Movie', movie.id, editor);
+    await select(adminPage, 'Cinema', otherCinema.id, editor);
+    await select(adminPage, 'Hall', otherHall.id, editor);
+    assert.equal(await adminPage.$eval('input[name="screeningFormat"]:checked', (input) => input.value), 'VIP');
+    await select(adminPage, 'Cinema', cinema.id, editor);
+    const hallOptions = await (await byLabel(adminPage, 'Hall', 'select', editor)).evaluate((element) => [...element.options].map((option) => option.value));
     assert.deepEqual(hallOptions, ['', String(hall.id)]);
-    await select(adminPage, 'Hall', hall.id, dialog);
-    await select(adminPage, 'Screening format', '3D', dialog);
-    await fill(adminPage, 'Screening date (PKT)', date, dialog);
-    await fill(adminPage, 'Start time (PKT)', time, dialog);
-    await see(adminPage, 'Seat category prices');
+    await select(adminPage, 'Hall', hall.id, editor);
+    await adminPage.click('input[name="screeningFormat"][value="3D"]');
+    await fill(adminPage, 'Screening date (PKT)', date, editor);
+    await fill(adminPage, 'Start time (PKT)', time, editor);
+    await see(adminPage, 'Seat Category Pricing');
+  }
+  async function discardShowtime() {
+    await button(adminPage, 'Cancel', editor);
+    await button(adminPage, 'Confirm', 'dialog[open][aria-label="Discard unsaved changes?"]');
+    await route(adminPage, '/admin/showtimes');
   }
   await completeShowtime('10:00');
   await photo(adminPage, '03', 'create-showtime');
-  const { showtime } = await (await respond(adminPage, 'POST', '/api/admin/showtimes', () => button(adminPage, 'Save Showtime', dialog), 201)).json();
+  const { showtime } = await (await respond(adminPage, 'POST', '/api/admin/showtimes', () => button(adminPage, 'Save Showtime', editor), 201)).json();
   assert.equal(showtime.screeningFormat, '3D');
+  await route(adminPage, '/admin/showtimes');
   await search(adminPage, movieName);
   await rowAction(adminPage, movieName, `Edit showtime for ${movieName}`);
-  await fill(adminPage, 'Start time (PKT)', '11:00', dialog);
+  await fill(adminPage, 'Start time (PKT)', '11:00', editor);
   await photo(adminPage, '04', 'edit-showtime');
-  const { showtime: edited } = await (await respond(adminPage, 'PUT', `/api/admin/showtimes/${showtime.id}`, () => button(adminPage, 'Save Showtime', dialog))).json();
+  const { showtime: edited } = await (await respond(adminPage, 'PUT', `/api/admin/showtimes/${showtime.id}`, () => button(adminPage, 'Save Changes', editor))).json();
   assert.equal(new Date(edited.startTime).toISOString(), new Date(`${date}T11:00:00+05:00`).toISOString());
-  await button(adminPage, 'Add Showtime'); await completeShowtime('12:35');
-  await respond(adminPage, 'POST', '/api/admin/showtimes', () => button(adminPage, 'Save Showtime', dialog), 409);
-  await see(adminPage, '20-minute turnaround buffer'); await button(adminPage, 'Cancel', dialog);
-  await refinementPhoto(adminPage, '06-showtimes-collapsed');
-  await openFilters(adminPage);
+  await route(adminPage, '/admin/showtimes');
+  await button(adminPage, 'Add Showtime');
+  await completeShowtime('12:35');
+  await respond(adminPage, 'POST', '/api/admin/showtimes', () => button(adminPage, 'Save Showtime', editor), 409);
+  await see(adminPage, '20-minute turnaround buffer');
+  await discardShowtime();
+
   await select(adminPage, 'Cinema', otherCinema.id);
-  assert.deepEqual(await (await byLabel(adminPage, 'Hall', 'select', toolbar)).evaluate((item) => [...item.options].map((option) => option.value)),
-    ['', String(otherHall.id)]);
-  await adminPage.locator(`${toolbar} button[aria-expanded=true]`).click();
-  await openFilters(adminPage);
-  assert.equal(await (await byLabel(adminPage, 'Cinema', 'select', toolbar)).evaluate((item) => item.value), '');
-  await select(adminPage, 'Cinema', cinema.id); await select(adminPage, 'Hall', hall.id);
-  await select(adminPage, 'Movie', movie.id); await select(adminPage, 'Format', '3D'); await select(adminPage, 'Status', 'scheduled');
-  await fill(adminPage, 'Screening date', date);
-  await see(adminPage, '6 selected');
-  await refinementPhoto(adminPage, '07-showtimes-expanded');
-  stage = 'Apply six showtime draft filters';
-  await applyFilters(adminPage);
-  assert.match(await adminPage.$eval(`${toolbar} button[aria-expanded]`, (item) => item.textContent), /6 active/);
-  await openFilters(adminPage);
-  assert.equal(await (await byLabel(adminPage, 'Cinema', 'select', toolbar)).evaluate((item) => item.value), String(cinema.id));
-  await adminPage.locator(`${toolbar} button[aria-expanded=true]`).click();
+  assert.deepEqual(await (await byLabel(adminPage, 'Hall', 'select')).evaluate((item) => [...item.options].map((option) => option.value)), ['', String(otherHall.id)]);
+  await select(adminPage, 'Cinema', cinema.id);
+  await select(adminPage, 'Hall', hall.id);
+  await select(adminPage, 'Movie', movie.id);
+  await select(adminPage, 'Format', '3D');
+  await select(adminPage, 'Status', 'scheduled');
+  await respond(adminPage, 'GET', '/api/admin/showtimes', () => fill(adminPage, 'Date (PKT)', date), 200, {
+    cinemaId: String(cinema.id), hallId: String(hall.id), movieId: String(movie.id), format: '3D', status: 'scheduled', date,
+  });
   await rowAction(adminPage, movieName, `View showtime for ${movieName}`);
-  await see(adminPage, 'Showtime details'); await adminPage.click('dialog[open] button[aria-label="Close dialog"]');
-  await button(adminPage, 'Clear filters', toolbar);
-  await openFilters(adminPage);
-  await fill(adminPage, 'Screening date', date);
-  stage = 'Apply the showtime date after clearing filters';
-  await applyFilters(adminPage);
+  await see(adminPage, 'Showtime details');
+  await adminPage.click('dialog[open] button[aria-label="Close dialog"]');
+  await button(adminPage, 'Reset', 'main');
+  await fill(adminPage, 'Date (PKT)', date);
   await adminPage.waitForSelector('main tbody tr button[aria-label^="View showtime"]');
   await photo(adminPage, '01', 'showtimes-table');
   await search(adminPage, movieName);
-  await button(adminPage, 'Day schedule'); await see(adminPage, 'Schedule for');
-  await adminPage.click('button[aria-label="Next day"]'); await see(adminPage, 'No screenings on this date');
-  await adminPage.click('button[aria-label="Previous day"]'); await see(adminPage, movieName);
+  await button(adminPage, 'Day schedule');
+  await see(adminPage, 'Schedule for');
+  await fill(adminPage, 'Date (PKT)', day(2));
+  await see(adminPage, 'No screenings on this date');
+  await fill(adminPage, 'Date (PKT)', date);
+  await see(adminPage, movieName);
   await adminPage.waitForSelector('main article'); await photo(adminPage, '02', 'showtimes-schedule');
   passed('showtime create, edit, preview, dependent options, search, filters, day navigation and turnaround conflict');
 
@@ -778,20 +780,20 @@ async function run() {
   const seat = grid.seats.find((item) => item.isActive && !item.isAisle);
   const hold = await createReservation(customer.id, showtime.id, [seat.id]);
   await rowActionOrSchedule(adminPage, `Edit showtime for ${movieName}`);
-  await fill(adminPage, 'Start time (PKT)', '11:10', dialog);
-  await respond(adminPage, 'PUT', `/api/admin/showtimes/${showtime.id}`, () => button(adminPage, 'Save Showtime', dialog), 409);
-  await see(adminPage, 'active reservations'); await button(adminPage, 'Cancel', dialog);
+  await fill(adminPage, 'Start time (PKT)', '11:10', editor);
+  await respond(adminPage, 'PUT', `/api/admin/showtimes/${showtime.id}`, () => button(adminPage, 'Save Changes', editor), 409);
+  await see(adminPage, 'active reservations');
+  await discardShowtime();
+  await search(adminPage, movieName);
   const { booking } = await simulatePayment({ userId: customer.id, reservationId: hold.reservationId, paymentMethod: 'jazzcash', idempotencyKey: randomUUID(), paymentDetails: { mobileNumber: '03000000001', verificationCode: '123456' } });
-  await rowActionOrSchedule(adminPage, `Cancel showtime for ${movieName}`);
+  await rowAction(adminPage, movieName, `Cancel showtime for ${movieName}`);
   await respond(adminPage, 'DELETE', `/api/admin/showtimes/${showtime.id}`, () => button(adminPage, 'Confirm', dialog), 409);
   await see(adminPage, 'Cannot cancel a showtime with confirmed bookings'); await button(adminPage, 'Cancel', dialog);
   const second = await schedule.createAdminShowtime({ movieId: movie.id, hallId: hall.id, screeningFormat: '2D', startTime: `${date}T17:00:00+05:00`, basePrice: 1000 });
   const temporaryHold = await createReservation(customer.id, second.id, [seat.id]);
   await open(adminPage, '/admin/showtimes');
   await search(adminPage, movieName);
-  await openFilters(adminPage);
-  await fill(adminPage, 'Screening date', date);
-  await applyFilters(adminPage);
+  await fill(adminPage, 'Date (PKT)', date);
   const secondAction = await adminPage.waitForFunction((title, era) => [...document.querySelectorAll('tbody tr')].find((row) => row.innerText.includes(title) && /5:00/.test(row.innerText))?.querySelector(`button[aria-label=${JSON.stringify(era)}]`), {}, movieName, `Cancel showtime for ${movieName}`);
   await secondAction.asElement().click();
   await respond(adminPage, 'DELETE', `/api/admin/showtimes/${second.id}`, () => button(adminPage, 'Confirm', dialog));
@@ -810,7 +812,7 @@ async function run() {
   await adminPage.waitForSelector(`${toolbar} button[aria-expanded=false]`);
   await refinementPhoto(adminPage, '08-bookings-collapsed');
   await respond(adminPage, 'GET', '/api/admin/bookings', () => search(adminPage, customer.email), 200, { q: customer.email });
-  await see(adminPage, '1 active seat holds');
+  await see(adminPage, 'Active seat holds');
   await adminPage.waitForSelector('button[aria-label="Next page"]:enabled');
   await adminPage.click('button[aria-label="Next page"]'); await adminPage.waitForFunction(() => document.querySelector('button[aria-current=page]')?.textContent === '2');
   await openFilters(adminPage);
@@ -827,16 +829,16 @@ async function run() {
   const details = (await api(adminPage, `/api/admin/bookings/${booking.bookingReference}`)).data.booking;
   assert.equal(details.seats[0].seatPrice, hold.totalAmount);
   await photo(adminPage, '06', 'booking-details');
-  await button(adminPage, 'Download ticket PDF', dialog);
+  await button(adminPage, 'Download ticket PDF');
   assert.match((await download(`CineView-${booking.bookingReference}.pdf`)).subarray(0, 8).toString(), /^%PDF-/);
-  await adminPage.click('dialog[open] a[href^="/tickets/"]');
+  await adminPage.click('main a[href^="/tickets/"]');
   await adminPage.waitForSelector('[data-testid=ticket-qr-image]');
   await open(adminPage, `/admin/bookings?booking=${booking.bookingReference}`);
-  await button(adminPage, 'Verify ticket', dialog);
+  await button(adminPage, 'Verify ticket');
   await adminPage.waitForFunction(() => location.pathname.startsWith('/verify-ticket/'));
   await open(adminPage, `/admin/bookings?booking=${cancelledRefs[0]}`);
   await see(adminPage, 'Tickets are available for confirmed bookings.');
-  assert.equal(await adminPage.$('dialog[open] a[href^="/tickets/"]'), null);
+  assert.equal(await adminPage.$('main a[href^="/tickets/"]'), null);
   passed('booking totals, separate holds, filters, pagination, seat snapshots, details, digital ticket, QR and actual PDF download');
 
   stage = 'Users, account switching and CSV';
@@ -874,7 +876,7 @@ async function run() {
   passed('users pagination, filters, details and cross-link, deactivation, login/session rejection, activation, CSV and self-protection');
 
   stage = 'Reports, comparison, empty periods and CSV';
-  await open(adminPage, '/admin/reports'); await see(adminPage, 'Revenue trend');
+  await open(adminPage, '/admin/reports'); await see(adminPage, 'Net revenue trend');
   await photo(adminPage, '09', 'reports-analytics');
   const seven = await (await respond(adminPage, 'GET', '/api/admin/reports', () => select(adminPage, 'Date range (PKT)', '7'), 200, { endDate: day(0) })).json();
   assert.equal(seven.trend.length, 7);
@@ -902,20 +904,19 @@ async function run() {
   assert.equal(report.hallOccupancy[0].occupancy, report.kpis.avgOccupancy);
   const reportLayout = await adminPage.evaluate(() => {
     const cards = [...document.querySelectorAll('main h2')];
-    const comparison = cards.find((heading) => heading.textContent === 'Cinema performance comparison').parentElement;
+    const comparison = cards.find((heading) => heading.textContent === 'Hall occupancy').parentElement;
     const ranking = cards.find((heading) => heading.textContent === 'Hall occupancy ranking').parentElement;
     return {
       topDifference: Math.abs(comparison.getBoundingClientRect().top - ranking.getBoundingClientRect().top),
-      bottomGap: comparison.getBoundingClientRect().bottom - comparison.lastElementChild.getBoundingClientRect().bottom,
       occupancy: ranking.querySelector('tbody tr td:last-child')?.textContent,
     };
   });
   assert.ok(reportLayout.topDifference < 1, `Report grid card top difference: ${reportLayout.topDifference}px`);
-  assert.ok(reportLayout.bottomGap < 24, `Unexpected blank space in the comparison card: ${reportLayout.bottomGap}px`);
   assert.equal(reportLayout.occupancy, '3.1%');
   passed('Phase E reports comparison alignment and matching database-calculated 3.1% occupancy');
   stage = 'Reports CSV download';
-  await respond(adminPage, 'GET', '/api/admin/reports/export', () => button(adminPage, 'Export report CSV'));
+  await adminPage.click('.admin-report-export summary');
+  await respond(adminPage, 'GET', '/api/admin/reports/export', () => button(adminPage, 'Export as CSV'));
   const reportFile = await download(`cineview-report-${day(0)}_to_${date}.csv`);
   const summary = reportFile.toString().split('\r\n')[1].split(',');
   assert.equal(Number(summary[3]), report.kpis.totalBookings);
@@ -939,16 +940,13 @@ async function run() {
   const movieSearch = await adminPage.waitForSelector('input[aria-label="Search movies"]');
   await fillElement(movieSearch, `no matching movie ${id}`);
   await see(adminPage, 'No movies match your filters');
-  await openFilters(adminPage);
-  await select(adminPage, 'Movie status', 'inactive', toolbar);
-  await toolbarAction(adminPage, 'Clear All');
-  assert.equal(await (await byLabel(adminPage, 'Movie status', 'select', toolbar)).evaluate((item) => item.value), 'all');
-  await applyFilters(adminPage);
+  await select(adminPage, 'Movie status', 'inactive');
   const restoredMovies = await respond(adminPage, 'GET', '/api/admin/movies',
-    () => button(adminPage, 'Clear filters', toolbar), 200, { limit: '5', q: null });
+    () => button(adminPage, 'Reset', 'main'), 200, { limit: '7', q: null });
+  assert.equal(await (await byLabel(adminPage, 'Movie status', 'select')).evaluate((item) => item.value), 'all');
   const { total: movieCount } = await restoredMovies.json();
   assert.ok(movieCount > 10, 'Movie pagination requires more than ten seeded movies');
-  await adminPage.waitForFunction(() => document.querySelectorAll('main tbody tr').length === 5);
+  await adminPage.waitForFunction(() => document.querySelectorAll('main tbody tr').length === 7);
   for (const size of [10, 20]) {
     await respond(adminPage, 'GET', '/api/admin/movies',
       () => select(adminPage, 'Rows per page', size), 200, { limit: String(size) });
@@ -970,9 +968,9 @@ async function run() {
   await adminPage.waitForFunction(() => [...document.querySelectorAll('nav[aria-label="Admin navigation"] a')].length === 7 && document.querySelector('nav[aria-label="Admin navigation"]')?.getBoundingClientRect().left >= 0);
   await photo(adminPage, '11', 'mobile-admin-navigation');
   await adminPage.click('nav[aria-label="Admin navigation"] a[href="/admin/showtimes"]'); await route(adminPage, '/admin/showtimes');
-  for (const [screen, heading] of [['showtimes', 'Showtimes'], ['bookings', 'Bookings'], ['users', 'Users'], ['reports', 'Reports & Analytics']]) {
+  for (const [screen, heading] of [['showtimes', 'Showtimes Management'], ['bookings', 'Bookings'], ['users', 'Users'], ['reports', 'Reports & Analytics']]) {
     await open(adminPage, `/admin/${screen}`);
-    await adminPage.waitForFunction((heading) => document.querySelector('main h1')?.textContent === heading, {}, heading);
+    await adminPage.waitForFunction((heading) => document.querySelector('.admin-shell header h1')?.textContent === heading, {}, heading);
     await adminPage.waitForFunction(() => !document.querySelector('main [role=status]'));
     assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${screen} should keep scrolling inside the table`);
   }
@@ -1016,7 +1014,7 @@ async function run() {
   await guestPage.close();
   await open(adminPage, `/admin/bookings?booking=${reference}`);
   await see(adminPage, 'All seats were released');
-  assert.equal(await adminPage.$('dialog[open] a[href^="/tickets/"]'), null);
+  assert.equal(await adminPage.$('main a[href^="/tickets/"]'), null);
   await refinementPhoto(adminPage, '05-admin-refund-details');
   passed('customer cancellation from booking history, details entry, refund, public QR invalidation, and admin refund details');
 
@@ -1024,9 +1022,9 @@ async function run() {
   for (const width of [820, 390]) {
     await adminPage.setViewport({ width, height: 844 });
     await open(adminPage, '/admin/showtimes');
-    await openFilters(adminPage);
+    await adminPage.waitForSelector('.admin-showtime-filters select');
     assert.ok(await adminPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
-    if (width === 390) await refinementPhoto(adminPage, '11-mobile-filter-layout', toolbar);
+    if (width === 390) await refinementPhoto(adminPage, '11-mobile-filter-layout', '.admin-showtime-filters');
   }
   await adminPage.setViewport({ width: 1600, height: 1050 });
   passed('filter draft, apply, clear, counts, search, sorting, dependent halls, empty results and responsive panels');
@@ -1037,14 +1035,15 @@ async function run() {
     api(adminPage, `/api/admin/users/${secondAdmin.id}/status`, 'PATCH', { isActive: false }),
     api(otherPage, `/api/admin/users/${admin.id}/status`, 'PATCH', { isActive: false }),
   ]);
-  assert.deepEqual(race.map((result) => result.status).sort(), [200, 403]);
+  assert.equal(race.filter((result) => result.status === 200).length, 1);
+  assert.ok(race.some((result) => [401, 403].includes(result.status)));
   assert.deepEqual(pageErrors, []);
   assert.deepEqual(consoleErrors, []);
   passed('concurrent administrator deactivation preserves an active administrator; no unexpected console or page errors');
 }
 
 async function rowActionOrSchedule(page, label) {
-  const selector = `main article button[aria-label=${JSON.stringify(label)}]`;
+  const selector = `main article :is(a, button)[aria-label=${JSON.stringify(label)}]`;
   await page.waitForSelector(selector);
   await page.click(selector);
 }

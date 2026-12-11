@@ -25,7 +25,7 @@ const cityName = `Test City ${uid}`;
 const password = randomUUID();
 const users = [];
 let venueId, backend, frontend, browser;
-const dialog = 'dialog[open].admin-dialog';
+const dialog = 'form.admin-cinema-form';
 const marker = `${dialog} .cv-cinema-map-pin`;
 const tile = '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><path fill="#e8e4dc" d="M0 0h256v256H0z"/><path fill="#c7dcb9" d="M150 23h76v87h-76z"/><path stroke="#fff" stroke-width="9" d="M0 52h256M47 0v256M130 0v256M225 0v256M0 183h256"/><path stroke="#f5d988" stroke-width="12" d="M0 231l256-83"/></svg>';
 const capture = process.argv.includes('--screenshots');
@@ -65,7 +65,7 @@ async function login(page, email) {
   assert.equal((await api(page, '/api/auth/login', { method: 'POST', headers: csrf, body: JSON.stringify({ email, password }) })).status, 200);
 }
 async function screenshot(page, name) {
-  if (capture) await page.screenshot({ path: path.join(shots, `module-9-phase-c1-${name}.png`) });
+  if (capture) await page.screenshot({ fullPage: true, path: path.join(shots, `module-10-phase-b-${name}.png`) });
 }
 
 try {
@@ -113,22 +113,21 @@ try {
   assert.equal(new URL(userPage.url()).pathname, '/');
   await guestContext.close();
   await login(page, admin);
-  for (const [slug, heading] of Object.entries({ dashboard: 'Welcome Back', movies: 'Movies', showtimes: 'Showtimes',
+  for (const [slug, heading] of Object.entries({ dashboard: 'Welcome back', movies: 'Movies', showtimes: 'Showtimes',
     bookings: 'Bookings', users: 'Users', reports: 'Reports & Analytics' })) {
     await page.goto(`${origin}/admin/${slug}`, { waitUntil: 'networkidle0' });
-    await waitText(page, 'main h1', heading);
+    await waitText(page, 'h1', heading);
   }
   await page.goto(`${origin}/admin/cinemas`, { waitUntil: 'networkidle0' });
-  await clickText(page, 'button', 'Add Cinema');
+  await clickText(page, 'a', 'Add Cinema');
   await page.waitForSelector(`${dialog} .leaflet-tile-loaded`);
   assert.deepEqual(await values(page), ['', '']);
   assert.equal(await page.$(marker), null);
   assert.equal(await page.evaluate(() => window.locationCalls), 0);
   assert.equal(await page.$$eval(`${dialog} fieldset fieldset input:checked`, (nodes) => nodes.length), 0);
-  await page.keyboard.press('Escape');
+  await clickText(page, 'main a', 'Back');
   await page.waitForSelector(dialog, { hidden: true });
-  assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), 'Add Cinema');
-  await clickText(page, 'button', 'Add Cinema');
+  await clickText(page, 'a', 'Add Cinema');
   await page.waitForSelector(`${dialog} .leaflet-tile-loaded`);
   await screenshot(page, 'add-cinema');
 
@@ -136,7 +135,9 @@ try {
   await page.type('#cinema-city', cityName);
   await page.type('#cinema-address', '10 Fixture Market');
   await page.type('#cinema-phone', '051 555 0100');
-  const point = await (await page.$(`${dialog} .cv-cinema-map`)).boundingBox();
+  const map = await page.$(`${dialog} .cv-cinema-map`);
+  await map.evaluate((node) => node.scrollIntoView({ block: 'center' }));
+  const point = await map.boundingBox();
   await page.mouse.click(point.x + point.width / 2, point.y + point.height / 2);
   await page.waitForSelector(marker);
   const clicked = await values(page);
@@ -160,7 +161,7 @@ try {
   await waitText(page, `${dialog} [role="status"]`, 'added to this draft');
   assert.deepEqual(await values(page), ['32.1', '72.25']);
   await setInput(page, `${dialog} input[inputmode="decimal"]:first-of-type`, '91');
-  await clickText(page, `${dialog} button`, 'Save');
+  await clickText(page, `${dialog} button`, 'Save Cinema');
   await waitText(page, `${dialog} [role="alert"]`, 'Latitude must be between');
   await setInput(page, `${dialog} label:has(input[inputmode="decimal"]):first-child input`, '33.15');
   await setInput(page, `${dialog} label:has(input[inputmode="decimal"]):last-child input`, '73.25');
@@ -170,7 +171,7 @@ try {
   const file = await page.$('#cinema-image');
   await file.uploadFile(path.join(root, 'public/images/movies/dune-part-two-poster.jpg'));
   const createdResponse = page.waitForResponse((response) => response.url().endsWith('/api/admin/cinemas') && response.request().method() === 'POST');
-  await clickText(page, `${dialog} button`, 'Save');
+  await clickText(page, `${dialog} button`, 'Save Cinema');
   const created = await createdResponse;
   const { cinema } = await created.json();
   if (cinema) venueId = cinema.id;
@@ -185,14 +186,14 @@ try {
   await page.goto(`${origin}/admin/cinemas`, { waitUntil: 'networkidle0' });
   await page.type('input[placeholder*="Search"]', venueName);
   await waitText(page, 'main', venueName);
-  await page.click('button[title="Edit Cinema"]');
+  await page.click('a[title="Edit Cinema"]');
   await page.waitForSelector(marker);
   assert.deepEqual(await values(page), ['33.15', '73.25']);
   assert.ok(await page.$$eval(`${dialog} label`, (nodes) =>
     nodes.some((node) => node.textContent.includes('Quiet foyer') && node.querySelector('input')?.checked)));
   await screenshot(page, 'edit-cinema');
   await clickText(page, `${dialog} label`, 'Restrooms');
-  await clickText(page, `${dialog} button`, 'Save');
+  await clickText(page, `${dialog} button`, 'Save Changes');
   await page.waitForSelector(dialog, { hidden: true });
   await page.goto(`${origin}/cinemas/${venueId}`, { waitUntil: 'networkidle0' });
   await waitText(page, 'main', 'Quiet foyer');
@@ -212,13 +213,13 @@ try {
   await page.goto(`${origin}/admin/cinemas`, { waitUntil: 'networkidle0' });
   await page.type('input[placeholder*="Search"]', venueName);
   await waitText(page, 'main', venueName);
-  await page.click('button[title="Edit Cinema"]');
+  await page.click('a[title="Edit Cinema"]');
   await page.waitForSelector(marker);
   await waitText(page, `${dialog} [role="status"]`, 'Map tiles are unavailable');
   await clickText(page, `${dialog} button`, 'Clear Location');
   await page.waitForSelector(marker, { hidden: true });
   await setInput(page, '#cinema-phone', '');
-  await clickText(page, `${dialog} button`, 'Save');
+  await clickText(page, `${dialog} button`, 'Save Changes');
   await page.waitForSelector(dialog, { hidden: true });
   const updated = (await api(page, `/api/cinemas/${venueId}`)).body.cinema;
   assert.deepEqual([updated.latitude, updated.longitude, updated.phoneNumber], [null, null, null]);

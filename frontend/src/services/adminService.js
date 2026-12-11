@@ -25,6 +25,10 @@ export function fetchAdminMovies(params = {}) {
   return apiRequest(`/admin/movies${toQuery(params)}`);
 }
 
+export function fetchAdminMovie(id, signal) {
+  return apiRequest(`/admin/movies/${encodeURIComponent(id)}`, { signal });
+}
+
 export async function fetchAdminMovieOptions() {
   const limit = 100;
   const first = await fetchAdminMovies({ limit, sort: 'title' });
@@ -119,6 +123,15 @@ export function fetchAdminShowtimes(params = {}) {
   return apiRequest(`/admin/showtimes${toQuery(params)}`);
 }
 
+export function fetchAdminShowtime(id) {
+  return apiRequest(`/admin/showtimes/${encodeURIComponent(id)}`);
+}
+
+export async function fetchAdminSchedulingOptions() {
+  const [movies, { cinemas }, { halls }] = await Promise.all([fetchAdminMovieOptions(), fetchAdminCinemas(), fetchAdminHalls()]);
+  return { movies, cinemas, halls };
+}
+
 export function createAdminShowtime(payload) {
   return apiRequest('/admin/showtimes', {
     method: 'POST',
@@ -178,17 +191,19 @@ export function fetchAdminReports(params = {}) {
   return apiRequest(`/admin/reports${toQuery(params)}`);
 }
 
-export async function downloadAdminReportsCsv(params = {}) {
-  const res = await fetch(`/api/admin/reports/export${toQuery(params)}`, {
+export async function downloadAdminReport(format, params = {}) {
+  const path = format === 'pdf' ? '/api/admin/reports/export/pdf' : '/api/admin/reports/export';
+  const res = await fetch(`${path}${toQuery(params)}`, {
     credentials: 'include',
   });
   if (!res.ok) {
     const error = await res.json().catch(() => null);
-    throw new Error(error?.message || 'Failed to export report CSV.');
+    throw new Error(error?.message || `Failed to export the report as ${format.toUpperCase()}.`);
   }
   const blob = await res.blob();
   const period = [params.startDate, params.endDate].filter((part) => /^\d{4}-\d{2}-\d{2}$/.test(part || '')).join('_to_');
-  triggerBlobDownload(blob, `cineview-report${period ? `-${period}` : ''}.csv`);
+  const filename = res.headers.get('content-disposition')?.match(/filename="(cineview-report-[\d_-]+_to_[\d_-]+\.(?:csv|pdf))"/)?.[1];
+  triggerBlobDownload(blob, filename || `cineview-report${period ? `-${period}` : ''}.${format}`);
 }
 
 function triggerBlobDownload(blob, filename) {

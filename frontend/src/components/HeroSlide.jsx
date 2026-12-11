@@ -1,5 +1,6 @@
 import { ChevronRight, Ticket, Play } from 'lucide-react';
 import MovieImage from './MovieImage';
+import HeroMovieTitle from './HeroMovieTitle';
 import { formatDuration, getReleaseYear } from '../utils/formatters';
 
 const RELEASE_BADGES = { now_showing: 'Now Showing', coming_soon: 'Coming Soon', inactive: 'Archived' };
@@ -60,7 +61,8 @@ export default function HeroSlide({ movie, onBook, onWatchTrailer, backdropRef, 
           </div>
 
           <Heading className="text-4xl @min-[640px]/hero:text-5xl @min-[768px]/hero:text-6xl font-black tracking-tight text-white leading-[1.05] drop-shadow-[0_2px_12px_rgba(0,0,0,0.65)]">
-            {movie.title}
+            <HeroMovieTitle key={movie.titleLogoPath} movie={movie}
+              className="h-28 @min-[640px]/hero:h-36 @min-[768px]/hero:h-40" />
           </Heading>
 
           <div className="flex flex-wrap items-center gap-2 text-xs font-medium">

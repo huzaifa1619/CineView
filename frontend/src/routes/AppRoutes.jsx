@@ -18,9 +18,16 @@ const AdminDashboardPage = lazy(() => import('../pages/admin/AdminDashboardPage'
 const AdminMoviesPage = lazy(() => import('../pages/admin/AdminMoviesPage'));
 const AdminCinemasPage = lazy(() => import('../pages/admin/AdminCinemasPage'));
 const AdminShowtimesPage = lazy(() => import('../pages/admin/AdminShowtimesPage'));
+const AdminMovieEditorPage = lazy(() => import('../pages/admin/AdminMovieEditorPage'));
+const AdminCinemaEditorPage = lazy(() => import('../pages/admin/AdminCinemaEditorPage'));
+const AdminHallsPage = lazy(() => import('../pages/admin/AdminHallsPage'));
+const AdminShowtimeEditorPage = lazy(() => import('../pages/admin/AdminShowtimeEditorPage'));
 const AdminBookingsPage = lazy(() => import('../pages/admin/AdminBookingsPage'));
+const AdminBookingDetailsPage = lazy(() => import('../pages/admin/AdminBookingDetailsPage'));
 const AdminUsersPage = lazy(() => import('../pages/admin/AdminUsersPage'));
 const AdminReportsPage = lazy(() => import('../pages/admin/AdminReportsPage'));
+const AdminToasts = lazy(() => import('../components/admin/AdminToasts'));
+const adminLoading = <div role="status" className="grid min-h-screen place-items-center bg-[#080808] text-neutral-300">Loading admin page…</div>;
 
 export default function AppRoutes() {
   return (
@@ -88,8 +95,8 @@ export default function AppRoutes() {
         path="/admin"
         element={
           <ProtectedRoute requiredRole="admin">
-            <Suspense fallback={<div role="status" className="grid min-h-screen place-items-center bg-[#080808] text-neutral-300">Loading admin page…</div>}>
-              <Outlet />
+            <Suspense fallback={adminLoading}>
+              <AdminToasts><Suspense fallback={adminLoading}><Outlet /></Suspense></AdminToasts>
             </Suspense>
           </ProtectedRoute>
         }
@@ -97,9 +104,18 @@ export default function AppRoutes() {
         <Route index element={<Navigate to="dashboard" replace />} />
         <Route path="dashboard" element={<AdminDashboardPage />} />
         <Route path="movies" element={<AdminMoviesPage />} />
+        <Route path="movies/new" element={<AdminMovieEditorPage />} />
+        <Route path="movies/:id/edit" element={<AdminMovieEditorPage />} />
         <Route path="cinemas" element={<AdminCinemasPage />} />
+        <Route path="cinemas/new" element={<AdminCinemaEditorPage />} />
+        <Route path="cinemas/:id/edit" element={<AdminCinemaEditorPage />} />
+        <Route path="cinemas/halls" element={<AdminHallsPage key="workspace" />} />
+        <Route path="cinemas/halls/new" element={<AdminHallsPage key="create" creating />} />
         <Route path="showtimes" element={<AdminShowtimesPage />} />
+        <Route path="showtimes/new" element={<AdminShowtimeEditorPage />} />
+        <Route path="showtimes/:id/edit" element={<AdminShowtimeEditorPage />} />
         <Route path="bookings" element={<AdminBookingsPage />} />
+        <Route path="bookings/:reference" element={<AdminBookingDetailsPage />} />
         <Route path="users" element={<AdminUsersPage />} />
         <Route path="reports" element={<AdminReportsPage />} />
       </Route>

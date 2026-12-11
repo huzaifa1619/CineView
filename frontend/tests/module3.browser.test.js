@@ -74,14 +74,13 @@ async function runTests() {
       [...document.querySelectorAll('button')].find((e) => e.textContent.includes('Watch Trailer'))
     );
     await trailerBtn.asElement().click();
-    await sleep(300);
-    const modalOpen = await page.$('[role="dialog"]').then((el) => !!el);
+    const trailerDialog = '[role="dialog"][aria-label$=" trailer"]';
+    await page.waitForSelector(trailerDialog, { visible: true });
     await page.click('button[aria-label="Close trailer modal"]');
-    await sleep(250);
-    const modalClosed = await page.$('[role="dialog"]').then((el) => !el);
+    await page.waitForSelector(trailerDialog, { hidden: true });
     results.push({
       test: 'M3-02 Watch Trailer modal opens and closes cleanly',
-      pass: modalOpen && modalClosed,
+      pass: true,
     });
 
     // M3-03: Location change resets dependent cinema/showtime & 7-day date selector works

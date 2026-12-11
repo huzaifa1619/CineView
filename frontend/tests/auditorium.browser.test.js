@@ -22,7 +22,8 @@ const productionOrigin = 'http://localhost:5202';
 process.env.NODE_ENV = 'test';
 process.env.DB_NAME = 'cineview_test';
 process.env.CLIENT_URL = origin;
-process.env.PUBLIC_APP_URL = origin;
+process.env.PUBLIC_APP_URL = cameraRegression ? productionOrigin : origin;
+if (cameraRegression) process.env.PORT = String(new URL(productionOrigin).port);
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'cineview-auditorium-'));
 process.env.CINEVIEW_UPLOADS_DIR = path.join(temporary, 'uploads');
 const requireBackend = createRequire(new URL('../../backend/package.json', import.meta.url));
@@ -204,7 +205,21 @@ try {
   const target = `http://127.0.0.1:${backend.address().port}`;
   const proxy = { '/api': target, '/uploads': target };
   if (cameraRegression) {
-    dev = await createServer({ root: frontendRoot, logLevel: 'silent', server: { host: 'localhost', port: 5201, strictPort: true, proxy } });
+    dev = await createServer({
+      root: frontendRoot,
+      logLevel: 'silent',
+      cacheDir: path.join(temporary, 'vite-cache'),
+      optimizeDeps: {
+        // Avoid a dependency-discovery reload when the test opens its first lazy scene.
+        noDiscovery: true,
+        include: [
+          'react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom', 'react-dom/client', 'react-router-dom', 'lucide-react',
+          '@react-three/fiber', 'three', 'three/addons/controls/OrbitControls.js', 'three/addons/geometries/RoundedBoxGeometry.js',
+          'leaflet', 'react-leaflet',
+        ],
+      },
+      server: { host: 'localhost', port: 5201, strictPort: true, proxy },
+    });
     await dev.listen();
   }
   production = await preview({ root: frontendRoot, logLevel: 'silent', preview: {
@@ -441,10 +456,11 @@ try {
     wideRoom = buildAuditoriumLayout(adaptHallGrid(wideLayout.hall, data.seats, data.layout));
   }
   await page.close();
+  const bookingOrigin = cameraRegression ? productionOrigin : origin;
   competitorUser = await registerUser({ fullName: 'Second Auditorium Reviewer', ...alternateCredentials });
   const isolated = await browser.createBrowserContext();
   const competitor = await isolated.newPage();
-  await signIn(competitor, origin, alternateCredentials);
+  await signIn(competitor, bookingOrigin, alternateCredentials);
   const bookingPage = desktop = await browser.newPage();
   await bookingPage.setViewport(capture ? { width: 1460, height: 1000 } : { width: 1080, height: 800 });
   await bookingPage.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
@@ -452,7 +468,7 @@ try {
   bookingPage.on('console', (entry) => { if (entry.type() === 'error' && !entry.text().includes('409 (Conflict)')) bookingErrors.push(entry.text()); });
   bookingPage.on('pageerror', (error) => bookingErrors.push(error.message));
   await runAuditoriumBookingChecks({ page: bookingPage, mobile: await browser.newPage(), competitor, screening: wideScreening,
-    layout: wideRoom, origin, booking, openPreview, clickText, waitView, chooseSeat, photo, frameHash,
+    layout: wideRoom, origin: bookingOrigin, booking, openPreview, clickText, waitView, chooseSeat, photo, frameHash,
     checkInteractions: capture || cameraRegression || process.argv.includes('--chair-interactions'),
     expiryScreening: compactScreening, shortenHold: async (id) => {
       const { rowCount } = await pool.query(
@@ -465,6 +481,7 @@ try {
   if (desktop) {
     const diagnostic = await desktop.evaluate((selector) => ({
       path: location.pathname,
+      status: [...document.querySelectorAll('main :is(h1, [role="alert"], [role="status"])')].map((element) => element.textContent),
       dialogOpen: Boolean(document.querySelector('dialog[open]')),
       view: document.querySelector(selector)?.dataset.previewMode,
       transitioning: document.querySelector(selector)?.dataset.cameraTransition,

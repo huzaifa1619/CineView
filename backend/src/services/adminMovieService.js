@@ -4,6 +4,7 @@ const { toPublicUploadUrl } = require('../middleware/uploadMiddleware');
 const { requireCalendarDate, requirePositiveInteger, requireQueryString } = require('../utils/adminInput');
 const { withScreeningTransaction } = require('./screeningIntegrity');
 const { parseYouTubeTrailer } = require('../../../shared/youtubeTrailer.mjs');
+const { titleLogoDefaults, titleLogoScaleRange } = require('../../../shared/titleLogoSettings.mjs');
 
 function slugify(text) {
   return String(text || '')
@@ -52,6 +53,9 @@ function mapAdminMovieRow(row) {
     backdropPositionX: row.backdrop_position_x,
     backdropPositionY: row.backdrop_position_y,
     titleLogoPath: row.title_logo_path || null,
+    titleLogoScale: row.title_logo_scale,
+    titleLogoPositionX: row.title_logo_position_x,
+    titleLogoPositionY: row.title_logo_position_y,
     trailerUrl: row.trailer_url,
     status: row.status,
     isFeatured: row.is_featured,
@@ -69,7 +73,7 @@ async function listAllGenres() {
   return res.rows;
 }
 
-async function listAdminMovies({ q = '', genre = '', status = '', sort = 'newest', page = 1, limit = 10 } = {}) {
+async function listAdminMovies({ q = '', genre = '', status = '', featured = 'all', sort = 'newest', page = 1, limit = 10 } = {}) {
   const conditions = [];
   const params = [];
 
@@ -81,6 +85,12 @@ async function listAdminMovies({ q = '', genre = '', status = '', sort = 'newest
   if (status && status !== 'all') {
     params.push(status);
     conditions.push(`m.status = $${params.length}`);
+  }
+
+  if (featured !== 'all' && featured !== '') {
+    if (!['true', 'false'].includes(featured)) throw new ApiError(400, 'Invalid featured filter.');
+    params.push(featured === 'true');
+    conditions.push(`m.is_featured = $${params.length}`);
   }
 
   if (genre && genre !== 'all') {
@@ -103,7 +113,8 @@ async function listAdminMovies({ q = '', genre = '', status = '', sort = 'newest
        COUNT(*)::int AS total_movies,
        COUNT(*) FILTER (WHERE status = 'now_showing')::int AS now_showing,
        COUNT(*) FILTER (WHERE status = 'coming_soon')::int AS coming_soon,
-       COUNT(*) FILTER (WHERE status = 'inactive')::int AS inactive_count
+       COUNT(*) FILTER (WHERE status = 'inactive')::int AS inactive_count,
+       COUNT(*) FILTER (WHERE is_featured AND status <> 'inactive')::int AS featured_count
      FROM movies`
   );
 
@@ -271,14 +282,22 @@ function parseTrailerField(value) {
   return value.trim();
 }
 
-function parseBackdropPosition(value, previous, axis) {
+function parsePercentage(value, previous, label, [min, max] = [0, 100]) {
   if (value === undefined) return previous;
   const numeric = typeof value === 'number' || (typeof value === 'string' && /^\d+$/.test(value));
   const position = numeric ? Number(value) : NaN;
-  if (!Number.isInteger(position) || position < 0 || position > 100) {
-    throw new ApiError(400, `${axis} backdrop position must be a whole percentage from 0 to 100.`);
+  if (!Number.isInteger(position) || position < min || position > max) {
+    throw new ApiError(400, `${label} must be a whole percentage from ${min} to ${max}.`);
   }
   return position;
+}
+
+function parseTitleLogoSettings(body, previous = titleLogoDefaults) {
+  return [
+    parsePercentage(body.titleLogoScale, previous.titleLogoScale, 'Title logo size', titleLogoScaleRange),
+    parsePercentage(body.titleLogoPositionX, previous.titleLogoPositionX, 'Horizontal title logo position'),
+    parsePercentage(body.titleLogoPositionY, previous.titleLogoPositionY, 'Vertical title logo position'),
+  ];
 }
 
 async function createAdminMovie(body, files = {}) {
@@ -298,8 +317,9 @@ async function createAdminMovie(body, files = {}) {
       ? Number(body.featuredOrder)
       : null;
   const genreIds = parseGenreIds(body.genreIds);
-  const backdropPositionX = parseBackdropPosition(body.backdropPositionX, 50, 'Horizontal');
-  const backdropPositionY = parseBackdropPosition(body.backdropPositionY, 50, 'Vertical');
+  const backdropPositionX = parsePercentage(body.backdropPositionX, 50, 'Horizontal backdrop position');
+  const backdropPositionY = parsePercentage(body.backdropPositionY, 50, 'Vertical backdrop position');
+  const titleLogoSettings = parseTitleLogoSettings(body);
 
   validateMovieFields({ title, description, durationMinutes, ageRating, director, language, featuredOrder, status });
 
@@ -330,8 +350,9 @@ async function createAdminMovie(body, files = {}) {
          title, slug, description, duration_minutes, release_date,
          age_rating, director, cast_members, language,
          poster_path, backdrop_path, title_logo_path, trailer_url,
-         status, is_featured, featured_order, backdrop_position_x, backdrop_position_y
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+         status, is_featured, featured_order, backdrop_position_x, backdrop_position_y,
+         title_logo_scale, title_logo_position_x, title_logo_position_y
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
        RETURNING id`,
       [
         title,
@@ -352,6 +373,7 @@ async function createAdminMovie(body, files = {}) {
         Number.isInteger(featuredOrder) ? featuredOrder : null,
         backdropPositionX,
         backdropPositionY,
+        ...titleLogoSettings,
       ]
     );
 
@@ -393,8 +415,9 @@ async function updateAdminMovie(id, body, files = {}) {
           ? Number(body.featuredOrder)
           : null
         : existing.featuredOrder;
-    const backdropPositionX = parseBackdropPosition(body.backdropPositionX, existing.backdropPositionX, 'Horizontal');
-    const backdropPositionY = parseBackdropPosition(body.backdropPositionY, existing.backdropPositionY, 'Vertical');
+    const backdropPositionX = parsePercentage(body.backdropPositionX, existing.backdropPositionX, 'Horizontal backdrop position');
+    const backdropPositionY = parsePercentage(body.backdropPositionY, existing.backdropPositionY, 'Vertical backdrop position');
+    const titleLogoSettings = parseTitleLogoSettings(body, existing);
 
     validateMovieFields({ title, description, durationMinutes, ageRating, director, language, featuredOrder, status });
 
@@ -450,8 +473,11 @@ async function updateAdminMovie(id, body, files = {}) {
            featured_order = $15,
            backdrop_position_x = $16,
            backdrop_position_y = $17,
+           title_logo_scale = $18,
+           title_logo_position_x = $19,
+           title_logo_position_y = $20,
            updated_at = NOW()
-       WHERE id = $18`,
+       WHERE id = $21`,
       [
         title,
         description,
@@ -470,6 +496,7 @@ async function updateAdminMovie(id, body, files = {}) {
         Number.isInteger(featuredOrder) ? featuredOrder : null,
         backdropPositionX,
         backdropPositionY,
+        ...titleLogoSettings,
         id,
       ]
     );

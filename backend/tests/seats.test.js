@@ -5,8 +5,10 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const { pool } = require('../src/config/db');
 const app = require('../src/app');
+const { createBookingVenue } = require('./helpers/bookingVenue');
 
 let server;
+let venue;
 let serverAddress;
 let userACookie = '';
 let userBCookie = '';
@@ -14,7 +16,6 @@ let userAId = null;
 let userBId = null;
 let testShowtimeId = null;
 let testSeatIds = [];
-let comingSoonMovieId = null;
 
 function request(method, path, { body = null, cookie = '' } = {}) {
   return new Promise((resolve, reject) => {
@@ -72,6 +73,7 @@ async function registerAndLogin(email, fullName) {
 }
 
 before(async () => {
+  venue = await createBookingVenue();
   server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   serverAddress = server.address();
@@ -84,40 +86,24 @@ before(async () => {
   userBCookie = uB.cookie;
   userBId = uB.userId;
 
-  // Pick a future active showtime for a now_showing movie
-  const stRes = await pool.query(`
-    SELECT s.id, s.hall_id
-    FROM showtimes s
-    JOIN movies m ON m.id = s.movie_id
-    WHERE s.is_active = TRUE
-      AND s.start_time > NOW()
-      AND m.status = 'now_showing'
-    ORDER BY s.id ASC
-    LIMIT 1
-  `);
-  assert.ok(stRes.rows.length > 0, 'Expected at least 1 active future showtime in cineview_test');
-  testShowtimeId = stRes.rows[0].id;
-  const hallId = stRes.rows[0].hall_id;
-
-  // Clear any leftover reservations on this showtime
-  await pool.query('DELETE FROM seat_reservations WHERE showtime_id = $1', [testShowtimeId]);
+  testShowtimeId = venue.showtimeId;
+  const hallId = venue.hallId;
 
   const seatsRes = await pool.query(
-    `SELECT id FROM hall_seats WHERE hall_id = $1 AND is_active = TRUE ORDER BY id ASC LIMIT 8`,
+    `SELECT id FROM hall_seats WHERE hall_id = $1 AND is_active AND NOT is_aisle ORDER BY id ASC LIMIT 8`,
     [hallId]
   );
   assert.ok(seatsRes.rows.length >= 7, 'Expected at least 7 seats in test hall');
   testSeatIds = seatsRes.rows.map((r) => r.id);
 
-  const csRes = await pool.query(`SELECT id FROM movies WHERE status = 'coming_soon' LIMIT 1`);
-  comingSoonMovieId = csRes.rows[0]?.id || null;
 });
 
 after(async () => {
   if (testShowtimeId) {
     await pool.query('DELETE FROM seat_reservations WHERE showtime_id = $1', [testShowtimeId]);
   }
-  await pool.query("DELETE FROM users WHERE email IN ('seat_test_a@example.com', 'seat_test_b@example.com')");
+  if (venue) await venue.remove();
+  if (venue) await pool.query("DELETE FROM users WHERE email IN ('seat_test_a@example.com', 'seat_test_b@example.com')");
   if (server) {
     await new Promise((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
   }

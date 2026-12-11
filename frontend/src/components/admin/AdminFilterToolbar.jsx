@@ -4,7 +4,7 @@ import { AdminSearch, control, primary, secondary } from './AdminWorkspace';
 
 export default function AdminFilterToolbar({
   search, setSearch, searchLabel, placeholder, applied, defaults, sortOptions, sortLabel = 'Sort',
-  onSort, onApply, onClear, children,
+  onSort, onApply, onClear, children, quickFilters,
 }) {
   const panelId = useId();
   const trigger = useRef(null);
@@ -29,6 +29,7 @@ export default function AdminFilterToolbar({
       <div className="min-w-0 grow basis-full sm:basis-64">
         <AdminSearch label={searchLabel} placeholder={placeholder} value={search} onChange={setSearch} />
       </div>
+      {quickFilters}
       <button ref={trigger} type="button" className={`${secondary} h-10 py-0`} aria-expanded={open} aria-controls={panelId}
         onClick={() => open ? close() : setOpen(true)}>
         <SlidersHorizontal size={16} aria-hidden="true" /> Filters

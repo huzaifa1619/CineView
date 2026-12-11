@@ -14,6 +14,7 @@ import {
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import MovieImage from '../components/MovieImage';
+import HeroMovieTitle from '../components/HeroMovieTitle';
 import TrailerModal from '../components/TrailerModal';
 import ShowtimeBookingPanel from '../components/ShowtimeBookingPanel';
 import { useAuth } from '../hooks/useAuth';
@@ -170,7 +171,7 @@ export default function MovieDetailsPage() {
                     />
                   </div>
 
-                  <div className="flex-1 max-w-2xl space-y-4">
+                  <div className="min-w-0 w-full flex-1 max-w-2xl space-y-4">
                     <div>
                       <span
                         className="inline-block px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-widest"
@@ -189,7 +190,7 @@ export default function MovieDetailsPage() {
                     </div>
 
                     <h1 className="text-3xl sm:text-4xl md:text-5xl font-black text-white tracking-tight leading-[1.08]">
-                      {movie.title}
+                      <HeroMovieTitle key={movie.titleLogoPath} movie={movie} className="h-28 sm:h-36 md:h-40" />
                     </h1>
 
                     <div className="flex flex-wrap items-center gap-2 text-xs font-medium">

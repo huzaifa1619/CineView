@@ -1,7 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, ImagePlus, Loader2, X } from 'lucide-react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, ImagePlus, Loader2, Save, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { MiniSparkline } from './AdminCharts';
 import { useScrollLock } from '../../hooks/useScrollLock';
+import { useObjectUrl } from '../../hooks/useObjectUrl';
+import { useAdminToasts } from './AdminToasts';
 
 export function formatPkr(amount) {
   return `Rs. ${Number(amount || 0).toLocaleString('en-PK')}`;
@@ -66,12 +69,14 @@ export function AdminKpiCard({
   tone = 'crimson',
   sparkPoints,
   growth,
+  variant,
 }) {
   const s = TONE_STYLES[tone] || TONE_STYLES.crimson;
+  const dashboard = variant === 'dashboard' || variant === 'operations';
   return (
     <div
-      className="rounded-2xl p-3.5 flex items-center justify-between gap-2 min-w-0"
-      style={{
+      className={`flex min-w-0 justify-between gap-2 ${dashboard ? 'admin-dashboard-stat' : 'items-center rounded-2xl p-3.5'} ${variant === 'operations' ? 'admin-operations-stat' : ''}`}
+      style={dashboard ? undefined : {
         background: s.bg,
         border: `1px solid ${s.border}`,
       }}
@@ -79,19 +84,19 @@ export function AdminKpiCard({
       <div className="flex items-center gap-3.5 min-w-0">
         {Icon && (
           <div
-            className="w-10 h-10 rounded-full flex items-center justify-center shrink-0"
-            style={{ background: s.iconBg, color: s.iconColor }}
+            className={`flex shrink-0 items-center justify-center rounded-full ${dashboard ? 'admin-dashboard-stat-icon size-10 xl:size-12' : 'size-10'}`}
+            style={dashboard ? undefined : { background: s.iconBg, color: s.iconColor }}
           >
-            <Icon className="w-5 h-5" />
+            <Icon className={dashboard ? 'size-6' : 'size-5'} aria-hidden="true" />
           </div>
         )}
         <div className="min-w-0">
-          <p className="text-xs text-zinc-300 font-medium">{label}</p>
-          <p className="text-xl sm:text-2xl font-bold text-white tracking-tight break-words mt-0.5">
+          <p className={`${dashboard ? 'text-sm' : 'text-xs'} font-medium text-zinc-300`}>{label}</p>
+          <p className={`${dashboard ? 'text-2xl xl:text-3xl' : 'text-xl sm:text-2xl'} mt-0.5 break-words font-bold tracking-tight text-white`}>
             {value}
           </p>
           {(subtext || growth !== undefined) && (
-            <div className="flex items-center gap-1.5 mt-1 text-[11px]">
+            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
               {growth !== undefined && growth !== null && (
                 <span className={growth >= 0 ? 'text-emerald-400 font-semibold' : 'text-red-400 font-semibold'}>
                   {growth >= 0 ? `↑ +${growth}%` : `↓ ${growth}%`}
@@ -107,6 +112,33 @@ export function AdminKpiCard({
   );
 }
 
+export function AdminButton({ to, variant = 'secondary', icon: Icon, children, className = '', ...props }) {
+  const content = <>{Icon && <Icon size={16} aria-hidden="true" />}{children}</>;
+  const classes = `admin-button admin-button--${variant} ${className}`;
+  return to ? <Link to={to} className={classes} {...props}>{content}</Link>
+    : <button type="button" className={classes} {...props}>{content}</button>;
+}
+
+export function AdminSectionHeading({ title, action, children }) {
+  return <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div><h2 className="admin-section-heading">{title}</h2>{children && <p className="mt-1 text-xs text-zinc-400">{children}</p>}</div>
+    {action}
+  </div>;
+}
+
+export function AdminEmpty({ children }) {
+  return <p className="admin-empty">{children}</p>;
+}
+
+export function AdminFormActions({ busy, onCancel, onConfirm, label = 'Save Changes', icon = Save }) {
+  return <div className="flex flex-wrap justify-end gap-2">
+    <AdminButton disabled={busy} onClick={onCancel}>Cancel</AdminButton>
+    <AdminButton type={onConfirm ? 'button' : 'submit'} variant="primary" icon={icon} disabled={busy} onClick={onConfirm}>
+      {busy ? 'Working…' : label}
+    </AdminButton>
+  </div>;
+}
+
 export function AdminNotice({ children, error = false, onRetry }) {
   return (
     <div role={error ? 'alert' : 'status'} className={`mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${error ? 'border-red-500/30 bg-red-500/10 text-red-200' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'}`}>
@@ -118,16 +150,19 @@ export function AdminNotice({ children, error = false, onRetry }) {
 
 export function AdminDialog({ title, onClose, children, busy = false, compact = false }) {
   const dialog = useRef(null);
+  const { registerDialog } = useAdminToasts();
   useScrollLock();
   useLayoutEffect(() => {
     const element = dialog.current;
     const trigger = document.activeElement;
     element.showModal();
+    const unregister = registerDialog(element);
     return () => {
+      unregister();
       element.close();
       if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
     };
-  }, []);
+  }, [registerDialog]);
 
   return (
     <dialog ref={dialog} aria-label={title} className={`admin-dialog ${compact ? 'max-w-md' : ''}`} onCancel={(event) => {
@@ -148,42 +183,45 @@ export function AdminConfirm({ title, children, busy, onCancel, onConfirm, error
     <AdminDialog title={title} onClose={onCancel} busy={busy} compact>
       <p className="mb-4 text-sm text-zinc-300">{children}</p>
       {error && <AdminNotice error>{error}</AdminNotice>}
-      <div className="flex justify-end gap-2">
-        <button type="button" disabled={busy} onClick={onCancel} className="rounded-lg border border-white/15 px-4 py-2">Cancel</button>
-        <button type="button" disabled={busy} onClick={onConfirm} className="rounded-lg bg-[#d30916] px-4 py-2 font-semibold">{busy ? 'Working…' : 'Confirm'}</button>
-      </div>
+      <AdminFormActions busy={busy} onCancel={onCancel} onConfirm={onConfirm} label="Confirm" icon={null} />
     </AdminDialog>
   );
 }
 
-export function AdminImageField({ label, name, file, current, onChange, wide = false, required = false }) {
+export function AdminImageField({ label, name, file, current, onChange, wide = false, required = false, titleLogo = false }) {
   const input = useRef(null);
-  const [preview, setPreview] = useState('');
+  const preview = useObjectUrl(file);
   const [error, setError] = useState('');
-  useEffect(() => {
-    const url = file ? URL.createObjectURL(file) : '';
-    setPreview(url);
-    return () => { if (url) URL.revokeObjectURL(url); };
-  }, [file]);
   const source = preview || current;
+  function choose(next) {
+    if (!next) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(next.type) || next.size > 5 * 1024 ** 2) {
+      setError('Choose a JPG, PNG or WebP image up to 5 MB.');
+      input.current.value = '';
+      return;
+    }
+    setError('');
+    onChange(next);
+  }
   return (
-    <div className="min-w-0 rounded-xl border border-white/10 bg-black/25 p-3 text-sm">
-      <label htmlFor={name} className="font-semibold">{label}{required ? ' *' : ''}</label>
-      <p className="mt-1 text-xs text-zinc-400">{wide ? '16:9 landscape' : '2:3 portrait'} recommended · JPG, PNG or WebP · up to 5 MB</p>
-      <div className={`my-3 overflow-hidden rounded-lg bg-[#221b22] ${wide ? 'aspect-video' : 'aspect-[2/3] max-w-32'}`}>
-        {source ? <img src={source} alt={`${label} preview`} className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-zinc-400"><ImagePlus aria-hidden="true" /></div>}
+    <div className="min-w-0 rounded-xl border border-white/10 bg-black/20 p-3 text-sm">
+      <p className="font-semibold">{label}{required ? ' *' : ''}</p>
+      {source && <div className={`mx-auto my-2 overflow-hidden rounded-lg border border-white/10 bg-[#221b22] ${wide ? 'aspect-video max-h-40' : 'aspect-[2/3] max-w-40'}`}>
+        <img src={source} alt={`${label} preview`} className="h-full w-full object-contain" />
+      </div>}
+      <div className="mt-2 rounded-lg border border-dashed border-white/25 bg-white/4 focus-within:outline-2 focus-within:outline-red-400"
+        onDragOver={(event) => event.preventDefault()} onDrop={(event) => {
+          event.preventDefault();
+          if (!input.current.matches(':disabled')) choose(event.dataTransfer.files[0]);
+        }}>
+        <input ref={input} id={name} name={name} type="file" accept="image/jpeg,image/png,image/webp" aria-label={label}
+          aria-describedby={`${name}-hint`} className="sr-only" onChange={(event) => choose(event.target.files[0])} />
+        <label htmlFor={name} className="grid cursor-pointer justify-items-center gap-1 px-3 py-2.5 text-center">
+          <ImagePlus size={19} className="text-red-300" aria-hidden="true" />
+          <strong>{source ? 'Change ' + label.replace(' (optional)', '') : 'Drop an image or browse'}</strong>
+          <span className="text-[11px] text-zinc-400">{titleLogo ? 'Transparent PNG or WebP recommended' : wide ? '16:9 landscape' : '2:3 portrait'} · JPG, PNG or WebP · up to 5 MB</span>
+        </label>
       </div>
-      <input ref={input} id={name} name={name} type="file" accept="image/jpeg,image/png,image/webp" aria-describedby={`${name}-hint`} className="block w-full text-xs text-zinc-300 file:mr-2 file:rounded-md file:border-0 file:bg-white/10 file:px-2 file:py-1.5 file:text-white" onChange={(event) => {
-        const next = event.target.files[0];
-        if (!next) return;
-        if (!['image/jpeg', 'image/png', 'image/webp'].includes(next.type) || next.size > 5 * 1024 ** 2) {
-          setError('Choose a JPG, PNG or WebP image up to 5 MB.');
-          event.target.value = '';
-          return;
-        }
-        setError('');
-        onChange(next);
-      }} />
       <p id={`${name}-hint`} className={`mt-2 break-words text-xs ${error ? 'text-red-300' : 'text-zinc-400'}`} role={error ? 'alert' : undefined}>{error || (file ? file.name : current ? 'Current image' : 'No image selected')}</p>
       {file && <button type="button" onClick={() => { onChange(null); input.current.value = ''; }} className="mt-2 text-xs text-zinc-300 underline">Clear selection</button>}
     </div>

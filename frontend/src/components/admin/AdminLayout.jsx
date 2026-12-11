@@ -1,8 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
-  LayoutDashboard,
-  Film,
+  Clapperboard,
   Building2,
   CalendarClock,
   Ticket,
@@ -18,17 +17,21 @@ import {
 import { useAuth } from '../../hooks/useAuth';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import BrandLogo from '../BrandLogo';
+import { AdminConfirm } from './AdminUi';
 import '../../styles/admin.css';
 
-const NAV_ITEMS = [
-  { label: 'Dashboard', to: '/admin/dashboard', icon: LayoutDashboard },
-  { label: 'Movies', to: '/admin/movies', icon: Film },
+const OPERATIONS = [
+  { label: 'Dashboard', to: '/admin/dashboard', icon: Home },
+  { label: 'Movies', to: '/admin/movies', icon: Clapperboard },
   { label: 'Cinemas', to: '/admin/cinemas', icon: Building2 },
   { label: 'Showtimes', to: '/admin/showtimes', icon: CalendarClock },
-  { label: 'Bookings', to: '/admin/bookings', icon: Ticket },
+];
+const BUSINESS = [
   { label: 'Users', to: '/admin/users', icon: Users },
+  { label: 'Bookings', to: '/admin/bookings', icon: Ticket },
   { label: 'Reports & Analytics', to: '/admin/reports', icon: BarChart3 },
 ];
+const groups = [['Operations', OPERATIONS], ['Business', BUSINESS]];
 
 function getInitials(name = '') {
   const parts = String(name).trim().split(/\s+/).filter(Boolean);
@@ -37,12 +40,13 @@ function getInitials(name = '') {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
-export default function AdminLayout({ children, pageTitle }) {
+export default function AdminLayout({ children, pageTitle, heading, draft }) {
   const { user, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [confirmLogout, setConfirmLogout] = useState(false);
   const dropdownRef = useRef(null);
   const contentRef = useRef(null);
   const openMenu = useRef(null);
@@ -74,6 +78,7 @@ export default function AdminLayout({ children, pageTitle }) {
     }
     function closeOnEscape(event) {
       if (event.key === 'Escape') {
+        if (dropdownRef.current?.contains(document.activeElement)) dropdownRef.current.querySelector('button')?.focus();
         setDropdownOpen(false);
         setSidebarOpen(false);
       }
@@ -88,16 +93,23 @@ export default function AdminLayout({ children, pageTitle }) {
 
   useEffect(() => {
     setSidebarOpen(false);
+    setDropdownOpen(false);
   }, [location.pathname]);
 
   const currentNav =
-    NAV_ITEMS.find((item) => location.pathname.startsWith(item.to)) || NAV_ITEMS[0];
+    [...OPERATIONS, ...BUSINESS].find((item) => location.pathname.startsWith(item.to)) || OPERATIONS[0];
   const breadcrumbLabel = pageTitle || currentNav.label;
 
   async function handleLogout() {
     setDropdownOpen(false);
     await logout();
     navigate('/login', { replace: true });
+  }
+
+  function requestLogout() {
+    if (draft?.saving) return;
+    if (draft?.dirty) { setDropdownOpen(false); setConfirmLogout(true); }
+    else handleLogout();
   }
 
   return (
@@ -116,17 +128,17 @@ export default function AdminLayout({ children, pageTitle }) {
         role={sidebarOpen ? 'dialog' : undefined}
         aria-modal={sidebarOpen ? true : undefined}
         aria-label={sidebarOpen ? 'Administrator menu' : undefined}
-        className={`admin-sidebar fixed inset-y-0 left-0 z-50 w-60 shrink-0 overflow-y-auto transition-transform duration-200 lg:visible lg:translate-x-0 ${
+        className={`admin-sidebar fixed inset-y-0 left-0 z-50 shrink-0 overflow-y-auto transition-transform duration-200 motion-reduce:transition-none lg:visible lg:translate-x-0 ${
           sidebarOpen ? 'visible translate-x-0' : 'invisible -translate-x-full'
         }`}
       >
         <div>
           {/* Brand Header */}
-          <div className="px-6 pt-6 pb-6 flex items-center justify-between border-b border-white/[0.06]">
+          <div className="admin-brand flex items-center justify-between">
             <Link to="/admin/dashboard" onClick={() => setSidebarOpen(false)} className="flex flex-col gap-0.5">
               <BrandLogo size="md" />
-              <span className="text-xs font-medium text-zinc-400 pl-11">
-                Admin Panel
+              <span className="pl-11 text-xs font-medium text-zinc-300">
+                Admin Portal
               </span>
             </Link>
             <button
@@ -141,43 +153,24 @@ export default function AdminLayout({ children, pageTitle }) {
           </div>
 
           {/* Navigation Links */}
-          <nav className="px-3 py-5 space-y-1.5" aria-label="Admin navigation">
-            {NAV_ITEMS.map(({ label, to, icon: Icon }) => (
-              <NavLink
-                key={to}
-                to={to}
-                onClick={() => setSidebarOpen(false)}
-                className={({ isActive }) =>
-                  `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 ${
-                    isActive
-                      ? 'text-white bg-gradient-to-r from-[#E50914]/25 to-[#E50914]/10 border border-[#E50914]/40 shadow-[0_0_20px_rgba(229,9,20,0.18)]'
-                      : 'text-zinc-400 hover:text-white hover:bg-white/[0.04] border border-transparent'
-                  }`
-                }
-              >
-                {({ isActive }) => (
-                  <>
-                    <Icon className={`w-5 h-5 shrink-0 ${isActive ? 'text-[#FF3B47]' : 'text-zinc-400'}`} />
-                    <span>{label}</span>
-                  </>
-                )}
-              </NavLink>
-            ))}
+          <nav className="admin-nav" aria-label="Admin navigation">
+            {groups.map(([group, items]) => <div key={group} className="admin-nav-group" role="group" aria-label={group}>
+              <p aria-hidden="true" className="admin-nav-label">{group}</p>
+              {items.map(({ label, to, icon: Icon }) => (
+                <NavLink key={to} to={to} onClick={() => setSidebarOpen(false)} className="admin-nav-link">
+                  <Icon size={20} aria-hidden="true" />
+                  <span>{label}</span>
+                </NavLink>
+              ))}
+            </div>)}
           </nav>
         </div>
-
       </aside>
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col" ref={contentRef}>
         {/* Top Header */}
-        <header
-          className="sticky top-0 z-30 h-16 px-4 sm:px-6 flex items-center justify-between gap-4 backdrop-blur-md"
-          style={{
-            background: 'rgba(10, 10, 14, 0.86)',
-            borderBottom: '1px solid rgba(255,255,255,0.07)',
-          }}
-        >
+        <header className={`admin-header ${heading ? 'admin-header--dashboard' : 'sticky top-0'}`}>
           <div className="flex items-center gap-3 min-w-0">
             <button
               ref={openMenu}
@@ -191,7 +184,7 @@ export default function AdminLayout({ children, pageTitle }) {
               <Menu className="w-5 h-5" />
             </button>
 
-            <nav className="flex items-center gap-2 text-sm text-zinc-400 truncate" aria-label="Breadcrumb">
+            {heading || <nav className="flex items-center gap-2 text-sm text-zinc-400 truncate" aria-label="Breadcrumb">
               <Link
                 to="/admin/dashboard"
                 className="hover:text-white transition-colors flex items-center"
@@ -201,17 +194,15 @@ export default function AdminLayout({ children, pageTitle }) {
               </Link>
               <span className="text-zinc-600">/</span>
               <span className="text-white font-medium truncate">{breadcrumbLabel}</span>
-            </nav>
+            </nav>}
           </div>
 
           <div className="flex items-center gap-3">
-            <Link
-              to="/"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-300 hover:text-white bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] transition-colors"
-            >
-              <ExternalLink className="w-3.5 h-3.5 text-[#E50914]" />
-              <span>View Customer Website</span>
-            </Link>
+            <span className="admin-website-link">
+              <Link to="/" className="admin-button admin-button--secondary">
+                <ExternalLink size={14} aria-hidden="true" /> View Customer Website
+              </Link>
+            </span>
 
             {/* Admin Profile Dropdown */}
             <div className="relative" ref={dropdownRef}>
@@ -220,9 +211,9 @@ export default function AdminLayout({ children, pageTitle }) {
                 onClick={() => setDropdownOpen((v) => !v)}
                 aria-label="Administrator account"
                 aria-expanded={dropdownOpen}
-                className="flex items-center gap-2.5 pl-1.5 pr-3 py-1.5 rounded-full bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] transition-colors"
+                className="admin-profile"
               >
-                <span className="w-8 h-8 rounded-full bg-[#E50914] text-white text-xs font-bold flex items-center justify-center shadow-[0_0_12px_rgba(229,9,20,0.4)]">
+                <span className="admin-profile-avatar" aria-hidden="true">
                   {getInitials(user?.fullName)}
                 </span>
                 <div className="hidden sm:flex flex-col items-start leading-tight">
@@ -233,14 +224,7 @@ export default function AdminLayout({ children, pageTitle }) {
               </button>
 
               {dropdownOpen && (
-                <div
-                  className="absolute right-0 mt-2.5 w-56 rounded-xl py-2 z-50"
-                  style={{
-                    background: '#131318',
-                    border: '1px solid rgba(255,255,255,0.1)',
-                    boxShadow: '0 16px 40px rgba(0,0,0,0.75)',
-                  }}
-                >
+                <div className="admin-profile-menu absolute right-0 z-50 mt-2.5 w-56 rounded-xl py-2">
                   <div className="px-4 py-2.5 border-b border-white/[0.07]">
                     <p className="text-sm font-semibold text-white truncate">{user?.fullName}</p>
                     <p className="text-xs text-zinc-400 truncate">{user?.email}</p>
@@ -248,15 +232,16 @@ export default function AdminLayout({ children, pageTitle }) {
                   <Link
                     to="/"
                     onClick={() => setDropdownOpen(false)}
-                    className="sm:hidden flex items-center gap-2 px-4 py-2 text-xs text-zinc-300 hover:text-white hover:bg-white/[0.05]"
+                    className="flex items-center gap-2 px-4 py-2.5 text-sm text-zinc-300 hover:text-white hover:bg-white/[0.05]"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
                     View Customer Website
                   </Link>
                   <button
                     type="button"
-                    onClick={handleLogout}
-                    className="w-full flex items-center gap-2 px-4 py-2 text-xs font-medium text-red-400 hover:text-red-300 hover:bg-red-500/10 transition-colors"
+                    onClick={requestLogout}
+                    disabled={draft?.saving}
+                    className="w-full flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-red-300 hover:bg-red-500/10 transition-colors"
                   >
                     <LogOut className="w-3.5 h-3.5" />
                     Logout
@@ -268,10 +253,13 @@ export default function AdminLayout({ children, pageTitle }) {
         </header>
 
         {/* Page Content */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-7 max-w-[1640px] w-full mx-auto">
+        <main className={`admin-content flex-1 ${heading ? 'admin-content--dashboard' : ''}`}>
           {children}
         </main>
       </div>
+      {confirmLogout && <AdminConfirm title="Discard edits and log out?" onCancel={() => setConfirmLogout(false)} onConfirm={handleLogout}>
+        Your unsaved changes will be lost.
+      </AdminConfirm>}
     </div>
   );
 }

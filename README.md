@@ -4,7 +4,7 @@
 
 Customers browse movies and cinemas, reserve seats, complete simulated checkout, and access digital tickets, PDFs, and public QR verification. Administrators manage the movie catalogue, cinemas, halls and seat layouts, schedule screenings, review bookings and users, and export analytics.
 
-Modules 1–7 are complete. Module 7 and its refinements received user approval on 2026-12-03. Module 8 is functionally complete, and the user approved all five phases after manual testing on 2026-12-03. Comprehensive final regression testing, physical-device performance testing, and GPU profiling remain pending.
+Modules 1–10 are complete and user-approved. Module 10 includes the redesigned admin portal and PDF analytics. Comprehensive regression testing passed on the isolated test database. Physical-device performance and GPU profiling remain pending. [Module 10 verification report](docs/MODULE_10_PHASE_D_PROGRESS.md)
 
 Customers can cancel their entire booking from My Bookings or Booking Details when the screening is at least two hours away. This records a full simulated refund, releases the seats, and makes the ticket and its QR code invalid for admission. Cancellation times and reporting periods use Pakistan time.
 

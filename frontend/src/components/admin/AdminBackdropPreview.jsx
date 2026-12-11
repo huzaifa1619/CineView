@@ -1,28 +1,39 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import HeroSlide from '../HeroSlide';
+import { useObjectUrl } from '../../hooks/useObjectUrl';
+import { titleLogoDefaults, titleLogoScaleRange } from '../../../../shared/titleLogoSettings.mjs';
 
 const VIEWPORTS = { Desktop: 1440, Mobile: 390 };
 const clamp = (value) => Math.round(Math.min(100, Math.max(0, value)));
+const panel = 'min-w-0 space-y-3 rounded-xl border border-white/10 bg-black/25 p-3';
+const resetButton = 'rounded-lg border border-white/15 px-3 py-1.5 text-xs hover:bg-white/10';
+const logoControls = [
+  ['titleLogoScale', 'Logo size', titleLogoScaleRange],
+  ['titleLogoPositionX', 'Horizontal logo position'],
+  ['titleLogoPositionY', 'Vertical logo position'],
+];
 
-export default function AdminBackdropPreview({ movie, file, onChange, disabled }) {
+function PercentageSlider({ label, value, onChange, range = [0, 100] }) {
+  return <label className="grid gap-1.5">
+    <span>{label} <span className="ml-1 tabular-nums text-zinc-300" aria-hidden="true">{value}%</span></span>
+    <input type="range" min={range[0]} max={range[1]} value={value} aria-valuetext={`${value}%`}
+      onChange={(event) => onChange(Number(event.target.value))} className="w-full accent-[#e50914]" />
+  </label>;
+}
+
+export default function AdminBackdropPreview({ movie, file, titleLogoFile, onChange, onLogoChange, disabled }) {
   const { backdropPositionX: x, backdropPositionY: y } = movie;
   const [viewport, setViewport] = useState('Desktop');
   const [width, setWidth] = useState(0);
   const [height, setHeight] = useState(0);
-  const [uploadUrl, setUploadUrl] = useState('');
   const slot = useRef(null);
   const stage = useRef(null);
   const image = useRef(null);
   const drag = useRef(null);
   const referenceWidth = VIEWPORTS[viewport];
   const scale = Math.min(1, width / referenceWidth);
-  const backdropPath = uploadUrl || movie.backdropPath;
-
-  useEffect(() => {
-    const url = file ? URL.createObjectURL(file) : '';
-    setUploadUrl(url);
-    return () => { if (url) URL.revokeObjectURL(url); };
-  }, [file]);
+  const backdropPath = useObjectUrl(file) || movie.backdropPath;
+  const titleLogoPath = useObjectUrl(titleLogoFile) || movie.titleLogoPath;
 
   useLayoutEffect(() => {
     const container = slot.current;
@@ -61,26 +72,31 @@ export default function AdminBackdropPreview({ movie, file, onChange, disabled }
   }
 
   return (
-    <section aria-label="Backdrop positioning" className="min-w-0 space-y-4 rounded-xl border border-white/10 bg-black/25 p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-semibold">Backdrop positioning</h3>
-        <button type="button" onClick={() => onChange(50, 50)} className="rounded-lg border border-white/15 px-3 py-1.5 text-xs hover:bg-white/10">
-          Reset to Center
-        </button>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="grid gap-1.5">
-          <span>Horizontal position <span className="ml-1 tabular-nums text-zinc-300" aria-hidden="true">{x}%</span></span>
-          <input type="range" min="0" max="100" value={x} aria-valuetext={`${x}%`}
-            onChange={(event) => onChange(Number(event.target.value), y)} className="w-full accent-[#e50914]" />
-        </label>
-        <label className="grid gap-1.5">
-          <span>Vertical position <span className="ml-1 tabular-nums text-zinc-300" aria-hidden="true">{y}%</span></span>
-          <input type="range" min="0" max="100" value={y} aria-valuetext={`${y}%`}
-            onChange={(event) => onChange(x, Number(event.target.value))} className="w-full accent-[#e50914]" />
-        </label>
-      </div>
-      <details>
+    <div className="min-w-0 space-y-3">
+      <section aria-label="Backdrop positioning" className={panel}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-semibold">Backdrop positioning</h3>
+          <button type="button" onClick={() => onChange(50, 50)} className={resetButton}>Reset to Center</button>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <PercentageSlider label="Horizontal position" value={x} onChange={(value) => onChange(value, y)} />
+          <PercentageSlider label="Vertical position" value={y} onChange={(value) => onChange(x, value)} />
+        </div>
+      </section>
+      <section aria-label="Title logo positioning" className={panel}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-semibold">Title Logo Positioning</h3>
+          <button type="button" onClick={() => onLogoChange(titleLogoDefaults)} className={resetButton}>Reset to Default</button>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {logoControls.map(([key, label, range]) => <PercentageSlider key={key} label={label} range={range}
+            value={movie[key]} onChange={(value) => onLogoChange({ [key]: value })} />)}
+        </div>
+        <p className="text-xs text-zinc-400">{titleLogoPath
+          ? 'Position uses the space around the logo. Shrink the logo for more room to move it.'
+          : 'Add a title logo to see these settings in the live preview.'}</p>
+      </section>
+      <details className={panel}>
         <summary className="cursor-pointer rounded-lg border border-white/10 px-3 py-2 font-semibold">Live hero preview</summary>
         <div className="mt-3 space-y-2">
           <div role="group" aria-label="Hero preview viewport" className="flex gap-2">
@@ -98,13 +114,13 @@ export default function AdminBackdropPreview({ movie, file, onChange, disabled }
               <div className="px-[3.5%]">
                 <div data-testid="hero-preview-drag" className="touch-none cursor-grab active:cursor-grabbing"
                   onPointerDown={startDrag} onPointerMove={moveBackdrop} onLostPointerCapture={() => { drag.current = null; }}>
-                  <HeroSlide movie={{ ...movie, backdropPath }} backdropRef={image} heading="h4" aria-label={`${viewport} hero preview`} />
+                  <HeroSlide movie={{ ...movie, backdropPath, titleLogoPath }} backdropRef={image} heading="h4" aria-label={`${viewport} hero preview`} />
                 </div>
               </div>
             </div>
           </div>
         </div>
       </details>
-    </section>
+    </div>
   );
 }

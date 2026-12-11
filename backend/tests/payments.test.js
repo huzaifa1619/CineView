@@ -5,8 +5,10 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const { pool } = require('../src/config/db');
 const app = require('../src/app');
+const { createBookingVenue } = require('./helpers/bookingVenue');
 
 let server;
+let venue;
 let serverAddress;
 let userACookie = '';
 let userBCookie = '';
@@ -81,6 +83,7 @@ async function cleanupShowtimeTestRecords() {
 }
 
 before(async () => {
+  venue = await createBookingVenue();
   server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   serverAddress = server.address();
@@ -88,19 +91,8 @@ before(async () => {
   userACookie = await registerAndLogin('pay_test_a@example.com', 'Payment Tester A');
   userBCookie = await registerAndLogin('pay_test_b@example.com', 'Payment Tester B');
 
-  const stRes = await pool.query(`
-    SELECT s.id, s.hall_id
-    FROM showtimes s
-    JOIN movies m ON m.id = s.movie_id
-    WHERE s.is_active = TRUE AND s.start_time > NOW() AND m.status = 'now_showing'
-    ORDER BY s.id ASC
-    LIMIT 1
-  `);
-  assert.ok(stRes.rows.length > 0);
-  testShowtimeId = stRes.rows[0].id;
-  const hallId = stRes.rows[0].hall_id;
-
-  await cleanupShowtimeTestRecords();
+  testShowtimeId = venue.showtimeId;
+  const hallId = venue.hallId;
 
   const std = await pool.query(
     `SELECT hs.id FROM hall_seats hs JOIN seat_categories sc ON sc.id = hs.category_id
@@ -126,7 +118,8 @@ before(async () => {
 
 after(async () => {
   await cleanupShowtimeTestRecords();
-  await pool.query("DELETE FROM users WHERE email IN ('pay_test_a@example.com', 'pay_test_b@example.com')");
+  if (venue) await venue.remove();
+  if (venue) await pool.query("DELETE FROM users WHERE email IN ('pay_test_a@example.com', 'pay_test_b@example.com')");
   if (server) {
     await new Promise((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
   }

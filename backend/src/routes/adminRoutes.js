@@ -52,6 +52,7 @@ router.put('/halls/:id/layout', adminController.updateHallLayout);
 
 // 4. Showtimes
 router.get('/showtimes', adminController.listShowtimes);
+router.get('/showtimes/:id', adminController.getShowtime);
 router.post('/showtimes', adminController.createShowtime);
 router.put('/showtimes/:id', adminController.updateShowtime);
 router.delete('/showtimes/:id', adminController.cancelShowtime);
@@ -69,5 +70,6 @@ router.patch('/users/:id/status', adminController.updateUserStatus);
 // 7. Reports & Analytics
 router.get('/reports', adminController.getReports);
 router.get('/reports/export', adminController.exportReportsCsv);
+router.get('/reports/export/pdf', adminController.exportReportsPdf);
 
 module.exports = router;

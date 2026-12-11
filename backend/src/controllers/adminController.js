@@ -174,6 +174,15 @@ async function listShowtimes(req, res, next) {
   }
 }
 
+async function getShowtime(req, res, next) {
+  try {
+    const showtime = await adminShowtimeService.getAdminShowtime(requirePositiveInteger(req.params.id, 'ID'));
+    return res.json({ success: true, showtime });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 async function createShowtime(req, res, next) {
   try {
     const showtime = await adminShowtimeService.createAdminShowtime(req.body);
@@ -276,10 +285,30 @@ async function getReports(req, res, next) {
 
 async function exportReportsCsv(req, res, next) {
   try {
-    const csv = await adminReportService.exportReportsCsv(req.query);
+    const report = await adminReportService.getAdminReports(req.query);
+    const csv = adminReportService.buildReportsCsv(report);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename="cineview-reports.csv"');
+    res.setHeader('Content-Disposition', `attachment; filename="${reportFilename(report.range, 'csv')}"`);
+    res.setHeader('Cache-Control', 'no-store');
     return res.status(200).send(csv);
+  } catch (err) {
+    return next(err);
+  }
+}
+
+function reportFilename({ startDate, endDate }, extension) {
+  return `cineview-report-${startDate}_to_${endDate}.${extension}`;
+}
+
+async function exportReportsPdf(req, res, next) {
+  try {
+    const { generateAdminReportPdf } = require('../services/adminReportPdf');
+    const report = await adminReportService.getAdminReports(req.query, { includePdfDetails: true });
+    const pdf = await generateAdminReportPdf(report, req.user.fullName);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${reportFilename(report.range, 'pdf')}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(200).send(pdf);
   } catch (err) {
     return next(err);
   }
@@ -304,6 +333,7 @@ module.exports = {
   getHallLayout,
   updateHallLayout,
   listShowtimes,
+  getShowtime,
   createShowtime,
   updateShowtime,
   cancelShowtime,
@@ -315,4 +345,5 @@ module.exports = {
   exportUsersCsv,
   getReports,
   exportReportsCsv,
+  exportReportsPdf,
 };
