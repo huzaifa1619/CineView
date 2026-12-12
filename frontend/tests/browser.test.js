@@ -84,6 +84,7 @@ async function runTests() {
 
     // 4. Find Movies search & genre filter + Clear filters
     await page.type('input[aria-label="Search movies by title"]', 'Dune');
+    const typedSearch = await page.$eval('input[aria-label="Search movies by title"]', (input) => input.value);
     await sleep(600);
     await page.screenshot({ path: path.join(SCREENSHOTS_DIR, '02_search_filter_m2.png'), fullPage: false });
     const searchMatch = await page.evaluate(() =>
@@ -93,8 +94,9 @@ async function runTests() {
       [...document.querySelectorAll('button')].find((e) => e.textContent.includes('Clear filters'))
     );
     await clearBtn.asElement().click();
-    await sleep(300);
-    results.push({ test: 'Find Movies search and clear filters work', pass: searchMatch });
+    await page.waitForFunction(() => !new URLSearchParams(location.search).has('q') &&
+      document.querySelector('input[aria-label="Search movies by title"]')?.value === '');
+    results.push({ test: 'Find Movies search and clear filters work', pass: typedSearch === 'Dune' && searchMatch });
 
     // 5. /movies catalogue page + empty state
     await page.goto(`${BASE}/movies`, { waitUntil: 'networkidle0' });

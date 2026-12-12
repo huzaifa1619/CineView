@@ -314,6 +314,7 @@ try {
   await picture(page, '03-navbar-dropdown');
   await clickText(page, '[role=menuitem]', 'My Bookings');
   await page.waitForFunction(() => location.pathname === '/my-bookings');
+  await hasText(page, 'main h1', 'My Bookings');
   await page.click('button[aria-label^="Account menu"]');
   await clickText(page, '[role=menuitem]', 'Preferred Cinema');
   await hasText(page, '.account-panel-heading h2', 'Cinema Preferences');
@@ -426,6 +427,7 @@ try {
   await picture(page, '10-deletion-blocked');
   await clickText(page, 'dialog[open] a', 'Manage My Bookings');
   await page.waitForFunction(() => location.pathname === '/my-bookings');
+  await hasText(page, 'main h1', 'My Bookings');
   await page.click('button[aria-label^="Account menu"]');
   await clickText(page, '[role=menuitem]', 'Sign Out');
   await page.waitForFunction(() => location.pathname === '/' && !document.querySelector('button[aria-label^="Account menu"]'));
@@ -504,6 +506,7 @@ try {
   await picture(page, 'refinement-administrator-dropdown');
   await clickText(page, '[role=menuitem]', 'My Bookings');
   await page.waitForFunction(() => location.pathname === '/my-bookings');
+  await hasText(page, 'main h1', 'My Bookings');
   await page.click('button[aria-label^="Account menu"]');
   await clickText(page, '[role=menuitem]', 'Preferred Cinema');
   await hasText(page, '.account-panel-heading h2', 'Cinema Preferences');

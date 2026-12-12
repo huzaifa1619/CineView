@@ -184,10 +184,9 @@ async function verifyPortal(adminPage, customerPage) {
   await phaseEPhoto(adminPage, '01', 'administrator-profile-menu');
   await adminPage.click(entry);
   await route(adminPage, '/admin/dashboard');
-  await adminPage.waitForSelector('header a[href="/"]');
-  await adminPage.click('header a[href="/"]');
+  await adminPage.locator('.admin-header a[href="/"]').click();
   await route(adminPage, '/');
-  await adminPage.click(menu);
+  await adminPage.locator(`header:not(.admin-header) ${menu}`).click();
   await adminPage.click(entry);
   await route(adminPage, '/admin/dashboard');
   await customerPage.click(menu);

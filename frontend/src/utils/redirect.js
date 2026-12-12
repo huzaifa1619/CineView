@@ -4,16 +4,12 @@
  * backslashes, and non-slash prefixes to prevent open-redirect vulnerabilities.
  */
 export function getSafeRedirectPath(rawRedirect, fallback = '/') {
-  if (typeof rawRedirect !== 'string') {
+  if (typeof rawRedirect !== 'string' || /[\\\x00-\x1f\x7f]/.test(rawRedirect)) {
     return fallback;
   }
 
   const trimmed = rawRedirect.trim();
-  if (!trimmed.startsWith('/')) {
-    return fallback;
-  }
-
-  if (trimmed.startsWith('//') || trimmed.includes('\\')) {
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//')) {
     return fallback;
   }
 
@@ -27,5 +23,7 @@ export function getSafeRedirectPath(rawRedirect, fallback = '/') {
     return fallback;
   }
 
-  return trimmed;
+  const url = new URL(trimmed, window.location.origin);
+  if (url.origin !== window.location.origin || url.pathname.startsWith('//')) return fallback;
+  return url.pathname + url.search + url.hash;
 }

@@ -4,6 +4,7 @@ const ApiError = require('../utils/ApiError');
 const STATE_CHANGING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 function getAllowedOrigins() {
+  if (env.NODE_ENV === 'production') return new Set([env.CLIENT_URL]);
   return new Set([
     env.CLIENT_URL,
     'http://localhost:5173',

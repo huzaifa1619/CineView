@@ -63,12 +63,14 @@ async function runTests() {
 
     // 2. Login page renders email & password fields
     await page.goto(`${BASE}/login`, { waitUntil: 'networkidle0' });
+    await page.waitForSelector('form input[type="email"]', { visible: true });
     const hasEmail = await page.$('input[type="email"]').then((el) => !!el);
     const hasPw = await page.$('input[type="password"]').then((el) => !!el);
     results.push({ test: 'M1-02 Login page renders email & password fields', pass: hasEmail && hasPw });
 
     // 3. Signup page renders all fields
     await page.goto(`${BASE}/signup`, { waitUntil: 'networkidle0' });
+    await page.waitForSelector('form input[type="text"]', { visible: true });
     const pwFields = await page.$$('input[type="password"]');
     results.push({ test: 'M1-03 Signup page renders all fields', pass: pwFields.length === 2 });
 
@@ -83,6 +85,7 @@ async function runTests() {
     // 5. Signup redirects to intended /booking destination
     const testEmail = fixtureEmail(`browser_m1_${Date.now()}`);
     await page.goto(`${BASE}/signup?redirect=%2Fbooking`, { waitUntil: 'networkidle0' });
+    await page.waitForSelector('form input[type="text"]', { visible: true });
     await page.type('input[type="text"]', 'Module1 Tester');
     await page.type('input[type="email"]', testEmail);
     const signupPws = await page.$$('input[type="password"]');
@@ -111,6 +114,7 @@ async function runTests() {
 
     // 8. Login restores intended destination /booking
     await page.goto(`${BASE}/login?redirect=%2Fbooking`, { waitUntil: 'networkidle0' });
+    await page.waitForSelector('form input[type="email"]', { visible: true });
     await page.type('input[type="email"]', testEmail);
     await page.type('input[type="password"]', 'TestPass123!');
     const loginBtn = await page.evaluateHandle(() =>
@@ -129,6 +133,7 @@ async function runTests() {
     await page.goto(BASE, { waitUntil: 'networkidle0' });
     await logoutViaDropdown(page);
     await page.goto(`${BASE}/login?redirect=https://evil.example.com`, { waitUntil: 'networkidle0' });
+    await page.waitForSelector('form input[type="email"]', { visible: true });
     await page.type('input[type="email"]', testEmail);
     await page.type('input[type="password"]', 'TestPass123!');
     const loginBtn2 = await page.evaluateHandle(() =>

@@ -2,7 +2,7 @@ const ApiError = require('../utils/ApiError');
 const env = require('../config/env');
 
 function notFoundHandler(req, res, next) {
-  next(new ApiError(404, `Route not found: ${req.method} ${req.originalUrl}`));
+  next(new ApiError(404, 'Route not found.'));
 }
 
 // eslint-disable-next-line no-unused-vars
@@ -12,7 +12,9 @@ function errorHandler(err, req, res, next) {
 
   if (!isOperational && env.NODE_ENV !== 'test') {
     // Express body parsing errors can contain the raw request, including a password.
-    const diagnostic = Object.hasOwn(err, 'body') ? { type: err.type, statusCode } : err;
+    const diagnostic = env.NODE_ENV === 'production' || Object.hasOwn(err, 'body')
+      ? { type: err.type || err.name, statusCode, ...(err.code ? { code: err.code } : {}) }
+      : err;
     console.error('Unhandled backend error:', diagnostic);
   }
 
@@ -21,7 +23,7 @@ function errorHandler(err, req, res, next) {
     message: isOperational ? err.message : 'An unexpected server error occurred.',
   };
 
-  if (err.details) {
+  if (isOperational && err.details) {
     response.errors = err.details;
   }
 

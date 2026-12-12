@@ -4,6 +4,7 @@ const { verifyAuthToken } = require('../utils/jwt');
 const authService = require('../services/authService');
 
 async function requireAuth(req, res, next) {
+  res.set('Cache-Control', 'no-store');
   try {
     const token = req.cookies?.[env.COOKIE_NAME];
     if (!token) {

@@ -26,6 +26,8 @@ const requireAuth = require('./middleware/authMiddleware');
 
 const app = express();
 
+if (env.TRUST_PROXY.length) app.set('trust proxy', env.TRUST_PROXY);
+
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(
   cors({

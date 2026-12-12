@@ -98,6 +98,7 @@ describe('Registration', () => {
   test('valid registration creates user and sets HttpOnly cookie', async () => {
     const res = await makeRequest('POST', '/api/auth/register', { body: testUser });
     assert.equal(res.status, 201);
+    assert.equal(res.headers['cache-control'], 'no-store');
     assert.equal(res.body.success, true);
     assert.ok(res.body.user.id);
     assert.equal(res.body.user.role, 'user');
@@ -164,6 +165,15 @@ describe('Registration', () => {
   });
 });
 
+test('registration and login reject overlong emails', async () => {
+  const email = `${'a'.repeat(256)}@example.test`;
+  for (const endpoint of ['/api/auth/register', '/api/auth/login']) {
+    const response = await makeRequest('POST', endpoint, { body: { ...testUser, email } });
+    assert.equal(response.status, 400);
+    assert.ok(response.body.errors.email);
+  }
+});
+
 describe('Login', () => {
   let authCookie;
 
@@ -205,6 +215,7 @@ describe('Login', () => {
   test('GET /api/auth/me without cookie returns 401', async () => {
     const res = await makeRequest('GET', '/api/auth/me');
     assert.equal(res.status, 401);
+    assert.equal(res.headers['cache-control'], 'no-store');
   });
 
   test('GET /api/auth/me with invalid JWT returns 401', async () => {
@@ -314,4 +325,16 @@ describe('Login Rate Limiting', () => {
     }
     assert.equal(lastStatus, 429);
   });
+});
+
+test('registration is throttled independently of login', async () => {
+  for (let attempt = 0; attempt <= 15; attempt++) {
+    const response = await makeRequest('POST', '/api/auth/register', { body: {} });
+    if (response.status === 429) {
+      assert.match(response.body.message, /registration attempts/);
+      return;
+    }
+    assert.equal(response.status, 400);
+  }
+  assert.fail('Expected a registration rate-limit response.');
 });

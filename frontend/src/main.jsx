@@ -20,7 +20,8 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <Toasts>
       <AuthProvider>
         <PreferredCinemaProvider>
-          <RouterProvider router={router} />
+          {/* Search input values come from the URL and must update between keystrokes. */}
+          <RouterProvider router={router} useTransitions={false} />
         </PreferredCinemaProvider>
       </AuthProvider>
     </Toasts>

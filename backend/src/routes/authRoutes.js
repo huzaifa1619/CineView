@@ -2,11 +2,16 @@ const express = require('express');
 const authController = require('../controllers/authController');
 const requireAuth = require('../middleware/authMiddleware');
 const preferredCinema = require('../controllers/preferredCinemaController');
-const { loginLimiter } = require('../middleware/rateLimiter');
+const { loginLimiter, registrationLimiter } = require('../middleware/rateLimiter');
 
 const router = express.Router();
 
-router.post('/register', authController.register);
+router.use((req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+});
+
+router.post('/register', registrationLimiter, authController.register);
 router.post('/login', loginLimiter, authController.login);
 router.post('/logout', authController.logout);
 router.get('/me', requireAuth, authController.getCurrentUser);

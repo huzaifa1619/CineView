@@ -1,6 +1,7 @@
 const { exceedsBcryptByteLimit } = require('../utils/password');
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_EMAIL_LENGTH = 255;
 const MIN_PASSWORD_LENGTH = 8;
 
 function normalizeEmail(email) {
@@ -20,7 +21,7 @@ function validateRegisterInput(body) {
     errors.fullName = 'Full name must not exceed 120 characters.';
   }
 
-  if (!email || !EMAIL_REGEX.test(email) || email.length > 255) {
+  if (email.length > MAX_EMAIL_LENGTH || !EMAIL_REGEX.test(email)) {
     errors.email = 'Please provide a valid email address.';
   }
 
@@ -48,7 +49,7 @@ function validateLoginInput(body) {
   const email = normalizeEmail(body?.email);
   const password = typeof body?.password === 'string' ? body.password : '';
 
-  if (!email || !EMAIL_REGEX.test(email)) {
+  if (email.length > MAX_EMAIL_LENGTH || !EMAIL_REGEX.test(email)) {
     errors.email = 'Please provide a valid email address.';
   }
 
