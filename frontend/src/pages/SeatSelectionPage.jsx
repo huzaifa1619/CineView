@@ -11,6 +11,7 @@ import {
   MapPin,
   RotateCcw,
 } from 'lucide-react';
+import { useToasts } from '../components/Toasts';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import MovieImage from '../components/MovieImage';
@@ -70,6 +71,7 @@ function BookingSteps({ currentStep = 2 }) {
 }
 
 export default function SeatSelectionPage() {
+  const { notify, clear } = useToasts();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const showtimeId = searchParams.get('showtimeId');
@@ -81,12 +83,13 @@ export default function SeatSelectionPage() {
   const [reservation, setReservation] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [actionError, setActionError] = useState('');
+  const [holdWarning, setHoldWarning] = useState('');
   const [mutating, setMutating] = useState(false);
 
   const isMountedRef = useRef(true);
   const mutationPending = useRef(false);
   const availabilityVersion = useRef(0);
+  const latestHold = useRef(null);
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
@@ -135,7 +138,8 @@ export default function SeatSelectionPage() {
       setSeats(seatRes.seats || []);
       setCategories(seatRes.categories || []);
       setHallLayout(seatRes.layout);
-      setReservation(seatRes.activeReservation || null);
+      const hold = seatRes.activeReservation;
+      setReservation(hold && Date.parse(hold.expiresAt) > Date.now() ? hold : null);
       return seatRes;
     } catch {
       // Silent background poll failure; user can still interact or retry
@@ -175,7 +179,8 @@ export default function SeatSelectionPage() {
     mutationPending.current = true;
     availabilityVersion.current++;
     setMutating(true);
-    setActionError('');
+    clear('seat-selection');
+    setHoldWarning('');
   }
 
   function finishMutation() {
@@ -183,21 +188,37 @@ export default function SeatSelectionPage() {
     if (isMountedRef.current) setMutating(false);
   }
 
+  const warnExpired = useCallback((hold) => {
+    const message = 'Your 5-minute seat hold has expired. Please select your seats again.';
+    setHoldWarning(message);
+    notify('Seat hold expired. Select your seats again.', { tone: 'warning', key: 'reservation-expiry-' + hold?.id });
+  }, [notify]);
+
+  useEffect(() => {
+    const previous = latestHold.current;
+    latestHold.current = reservation;
+    if (!reservation && previous && Date.parse(previous.expiresAt) <= Date.now()) warnExpired(previous);
+  }, [reservation, warnExpired]);
+
+  function seatNotice(message, tone = 'warning') {
+    notify(message, { tone, duration: 6500, key: 'seat-selection' });
+  }
+
   const handleSeatClick = async ({ id }) => {
     if (mutationPending.current) return;
     const seat = seats.find((entry) => entry.id === id);
     if (!seat || !['available', 'mine'].includes(seat.status)) {
-      setActionError('This seat is no longer available. Choose another seat.');
+      seatNotice('This seat is no longer available. Choose another seat.');
       return;
     }
     const isMine = seat.status === 'mine';
     if (!isMine && selectedSeats.length >= MAX_SEATS) {
-      setActionError(`You can select a maximum of ${MAX_SEATS} seats per reservation.`);
+      seatNotice(`You can select a maximum of ${MAX_SEATS} seats per reservation.`);
       return;
     }
 
     if ((isMine && !reservation?.id) || (reservation && Date.parse(reservation.expiresAt) <= Date.now())) {
-      setActionError('Your seat hold has expired. Please select your seats again.');
+      warnExpired(reservation);
       await refreshAvailability();
       return;
     }
@@ -218,11 +239,11 @@ export default function SeatSelectionPage() {
       }
 
       if (!await refreshAvailability(true) && isMountedRef.current) {
-        setActionError('Could not refresh seat availability. The seat map will retry shortly.');
+        seatNotice('Could not refresh seat availability. The seat map will retry shortly.');
       }
     } catch (err) {
       if (!isMountedRef.current) return;
-      setActionError(err.message || 'Unable to update seat selection.');
+      seatNotice(err.message || 'Unable to update seat selection.', err.status === 409 ? 'warning' : 'error');
       await refreshAvailability(true);
     } finally {
       finishMutation();
@@ -230,20 +251,22 @@ export default function SeatSelectionPage() {
   };
 
   const handleExpired = useCallback(() => {
-    setActionError('Your 5-minute seat hold has expired. Please select your seats again.');
+    warnExpired(reservation);
     setReservation(null);
     refreshAvailability();
-  }, [refreshAvailability]);
+  }, [refreshAvailability, reservation, warnExpired]);
 
   const handleCancelAll = async () => {
     if (!reservation?.id || mutationPending.current) return;
     beginMutation();
     try {
       await cancelReservation(reservation.id);
+      if (!isMountedRef.current) return;
       setReservation(null);
+      notify('Reserved seats released.');
       await refreshAvailability(true);
     } catch (err) {
-      setActionError(err.message || 'Could not release reserved seats.');
+      seatNotice(err.message || 'Could not release reserved seats.', 'error');
     } finally {
       finishMutation();
     }
@@ -257,12 +280,12 @@ export default function SeatSelectionPage() {
       if (!isMountedRef.current) return;
       const hold = current?.activeReservation;
       if (!current) {
-        setActionError('Could not verify your seat hold. Please try again.');
+        seatNotice('Could not verify your seat hold. Please try again.');
       } else if (hold?.id !== reservation.id || Date.parse(hold.expiresAt) <= Date.now()) {
-        setActionError('Your seat hold has ended. Please select your seats again.');
+        warnExpired(reservation);
       } else if (hold.seatIds.length !== selectedSeats.length ||
         !hold.seatIds.every((id) => selectedSeatIds.has(id) && current.seats.some((seat) => seat.id === id && seat.status === 'mine'))) {
-        setActionError('Your selected seats changed. Review your seats before continuing.');
+        seatNotice('Your selected seats changed. Review your seats before continuing.');
       } else {
         navigate(`/checkout?reservationId=${hold.id}`);
       }
@@ -419,7 +442,7 @@ export default function SeatSelectionPage() {
                 </div>
               </section>
 
-              {actionError && (
+              {holdWarning && (
                 <div
                   role="alert"
                   className="mb-5 rounded-xl px-4 py-3 border flex items-center gap-2.5 text-xs font-medium"
@@ -430,7 +453,7 @@ export default function SeatSelectionPage() {
                   }}
                 >
                   <AlertCircle size={16} className="flex-shrink-0 text-[#E50914]" />
-                  <span>{actionError}</span>
+                  <span>{holdWarning}</span>
                 </div>
               )}
 
@@ -462,7 +485,7 @@ export default function SeatSelectionPage() {
                     <div className="flex items-center gap-3">
                       {hallLayout && <AuditoriumPreview key={showtime.id} showtime={showtime} seats={seats} metadata={hallLayout}
                         reservation={reservation} selectedSeatIds={selectedSeatIds} selectedSeats={selectedSeats}
-                        mutating={mutating} actionError={actionError} onToggleSeat={handleSeatClick} onContinue={handleContinue} />}
+                        mutating={mutating} actionError={holdWarning} onToggleSeat={handleSeatClick} onContinue={handleContinue} />}
                     </div>
                   </div>
 

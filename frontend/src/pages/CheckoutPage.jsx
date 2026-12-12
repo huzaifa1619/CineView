@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
-  AlertCircle,
   Armchair,
   ArrowLeft,
   ArrowRight,
@@ -17,6 +16,7 @@ import {
   Ticket,
   User,
 } from 'lucide-react';
+import { useToasts } from '../components/Toasts';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import MovieImage from '../components/MovieImage';
@@ -62,6 +62,7 @@ function generateIdempotencyKey() {
 }
 
 export default function CheckoutPage() {
+  const { notify, clear } = useToasts();
   const [searchParams] = useSearchParams();
   const { showtimeId: paramShowtimeId } = useParams();
   const navigate = useNavigate();
@@ -86,7 +87,6 @@ export default function CheckoutPage() {
 
   const [credsOpen, setCredsOpen] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
-  const [paymentError, setPaymentError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const idempotencyKeyRef = useRef('');
@@ -144,13 +144,13 @@ export default function CheckoutPage() {
 
   const handleExpired = useCallback(() => {
     setExpired(true);
-    setPaymentError('Your reservation has expired. Redirecting to seat selection...');
+    notify('Seat hold expired. Select your seats again.', { tone: 'warning', key: 'reservation-expiry-' + reservation?.id });
     if (reservation?.showtimeId && !redirectTimerRef.current) {
       redirectTimerRef.current = setTimeout(() => {
         navigate(`/booking?showtimeId=${reservation.showtimeId}`, { replace: true });
       }, 2200);
     }
-  }, [reservation?.showtimeId, navigate]);
+  }, [reservation?.id, reservation?.showtimeId, navigate, notify]);
 
   // Group seats by category for breakdown (no convenience fees!)
   const categoryBreakdown = useMemo(() => {
@@ -169,12 +169,12 @@ export default function CheckoutPage() {
   const handleMethodChange = (nextMethod) => {
     setPaymentMethod(nextMethod);
     setFieldErrors({});
-    setPaymentError('');
+    clear('payment-attempt');
   };
 
   const applyTestCredentials = (outcome) => {
     setFieldErrors({});
-    setPaymentError('');
+    clear('payment-attempt');
     if (paymentMethod === 'card') {
       setCardholderName('Test Customer');
       setCardNumber(outcome === 'success' ? '4242 4242 4242 4242' : '4000 0000 0000 0002');
@@ -227,7 +227,7 @@ export default function CheckoutPage() {
   const handlePayNow = async (e) => {
     e.preventDefault();
     if (submitting || expired || !reservation) return;
-    setPaymentError('');
+    clear('payment-attempt');
 
     if (!validateForm()) return;
 
@@ -257,6 +257,7 @@ export default function CheckoutPage() {
       });
 
       if (res.success && res.booking?.bookingReference) {
+        notify('Payment successful. Your booking is confirmed.');
         sessionStorage.removeItem(`cv_idem_${reservation.id}`);
         navigate(`/booking-confirmation/${res.booking.bookingReference}`, { replace: true });
       }
@@ -271,10 +272,10 @@ export default function CheckoutPage() {
       if (err.status === 410 || String(err.message || '').toLowerCase().includes('expired')) {
         handleExpired();
       } else {
-        setPaymentError(
-          err.message ||
-            'Payment declined. Your seats are still reserved. Please try again or select another payment method.'
-        );
+        const message = err.status === 402
+          ? 'Payment declined. Your seats are still reserved. Try again or select another payment method.'
+          : `Payment could not be completed. ${err.message || 'Try again or select another payment method.'}`;
+        notify(message, { tone: 'error', key: 'payment-attempt' });
       }
     } finally {
       setSubmitting(false);
@@ -667,22 +668,6 @@ export default function CheckoutPage() {
                         </div>
                       )}
                     </div>
-
-                    {/* Payment Error Banner */}
-                    {paymentError && (
-                      <div
-                        role="alert"
-                        className="rounded-xl p-3 border flex items-start gap-2.5 text-xs font-medium"
-                        style={{
-                          background: 'rgba(229, 9, 20, 0.16)',
-                          borderColor: 'rgba(229, 9, 20, 0.55)',
-                          color: '#FCA5A5',
-                        }}
-                      >
-                        <AlertCircle size={16} className="text-[#E50914] flex-shrink-0 mt-0.5" />
-                        <span>{paymentError}</span>
-                      </div>
-                    )}
 
                     {/* Pay Now Button */}
                     <button

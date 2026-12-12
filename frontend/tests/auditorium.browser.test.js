@@ -218,7 +218,7 @@ try {
           'leaflet', 'react-leaflet',
         ],
       },
-      server: { host: 'localhost', port: 5201, strictPort: true, proxy },
+      server: { host: 'localhost', port: 5201, strictPort: true, proxy, hmr: false },
     });
     await dev.listen();
   }
@@ -472,7 +472,7 @@ try {
     checkInteractions: capture || cameraRegression || process.argv.includes('--chair-interactions'),
     expiryScreening: compactScreening, shortenHold: async (id) => {
       const { rowCount } = await pool.query(
-        "UPDATE seat_reservations SET expires_at = NOW() + INTERVAL '10 seconds' WHERE id = $1 AND user_id = $2 AND showtime_id = $3",
+        "UPDATE seat_reservations SET expires_at = NOW() + INTERVAL '22 seconds' WHERE id = $1 AND user_id = $2 AND showtime_id = $3",
         [id, user.id, compactScreening.id]);
       assert.equal(rowCount, 1);
     } });

@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Building2, Image, Info, Settings } from 'lucide-react';
 import { AdminEditPanel, AdminEditor, useAdminLeaveGuard } from '../../components/admin/AdminEditor';
 import { AdminFormActions, AdminImageField, AdminNotice } from '../../components/admin/AdminUi';
-import { useAdminToasts } from '../../components/admin/AdminToasts';
+import { useToasts } from '../../components/Toasts';
 import { AdminField, AdminQueryState, control, useAdminQuery } from '../../components/admin/AdminWorkspace';
 import { CinemaFacilityFields, CinemaLocationFields, coordinateError } from '../../components/admin/CinemaLocationFields';
 import { createAdminCinema, fetchAdminCinemas, updateAdminCinema } from '../../services/adminService';
@@ -29,7 +29,7 @@ function CinemaForm({ cinema }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const navigate = useNavigate();
-  const { notify, clear } = useAdminToasts();
+  const { notify, clear } = useToasts();
   const errorKey = `cinema-save-${cinema?.id ?? 'new'}`;
   const guard = useAdminLeaveGuard(dirty, saving);
   const update = (values) => { setDirty(true); setForm((current) => ({ ...current, ...values })); };
@@ -56,7 +56,7 @@ function CinemaForm({ cinema }) {
     } catch (failure) {
       const message = failure.message || 'Could not save this cinema.';
       if (failure.status === 400) setError(message);
-      else notify(message, { tone: 'error', key: errorKey });
+      else notify(message, { tone: 'error', key: errorKey, duration: failure.status === 409 ? null : undefined });
     }
     finally { setSaving(false); }
   }

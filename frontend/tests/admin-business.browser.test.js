@@ -29,6 +29,7 @@ const users = [];
 const temporary = await mkdtemp(join(tmpdir(), 'cineview-phase-c-'));
 let cinema, backend, frontend, browser;
 let reviewMovie;
+let stage = 'setup and authorization';
 const reviewVenues = [];
 
 const dateFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -83,14 +84,17 @@ async function photo(page, label) {
 
 async function download(page, format, reportRange) {
   const suffix = format === 'pdf' ? '/pdf' : '';
-  const pending = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/admin/reports/export' + suffix);
+  await page.waitForSelector('.admin-report-export summary[aria-disabled="false"]');
   await page.click('.admin-report-export summary');
-  await clickText(page, '.admin-report-export button', 'Export as ' + format.toUpperCase());
-  const response = await pending;
+  await page.waitForSelector('.admin-report-export[open]', { timeout: 5000 });
+  const [response] = await Promise.all([
+    page.waitForResponse((response) => new URL(response.url()).pathname === '/api/admin/reports/export' + suffix),
+    clickText(page, '.admin-report-export[open] button', 'Export as ' + format.toUpperCase()),
+  ]);
   assert.equal(response.status(), 200);
   const filename = `cineview-report-${reportRange.startDate}_to_${reportRange.endDate}.${format}`;
   assert.equal(response.headers()['content-disposition'], `attachment; filename="${filename}"`);
-  await text(page, '.admin-toast', 'Report ' + format.toUpperCase() + ' downloaded');
+  await text(page, '.capsule-toast', 'Report ' + format.toUpperCase() + ' downloaded');
   const deadline = Date.now() + 10000;
   while (Date.now() < deadline) {
     try { return await readFile(join(temporary, filename)); }
@@ -230,6 +234,7 @@ try {
   assert.equal((await api(page, '/api/admin/reports/export')).status, 403);
   assert.equal((await login(admin)).status, 200);
 
+  stage = 'user activation and deactivation';
   await visit('/admin/users');
   await page.waitForSelector('main table');
   await photo(page, 'users');
@@ -241,14 +246,15 @@ try {
   await clickText(page, '[aria-label="Quick account filters"] button', 'Active');
   await page.locator(`[aria-label="Deactivate ${customers[0].fullName}"]`).click();
   await clickText(page, 'dialog[open] button', 'Confirm');
-  await text(page, '.admin-toast', 'Account deactivated');
+  await text(page, '.capsule-toast', 'Account deactivated');
   await clickText(page, '[aria-label="Quick account filters"] button', 'Inactive');
   await page.locator(`[aria-label="Activate ${customers[0].fullName}"]`).click();
   await clickText(page, 'dialog[open] button', 'Confirm');
-  await text(page, '.admin-toast', 'Account activated');
+  await text(page, '.capsule-toast', 'Account activated');
   assert.equal((await api(page, '/api/admin/users/' + admin.id + '/status',
     { method: 'PATCH', headers: csrf, body: '{"isActive":false}' })).status, 400);
 
+  stage = 'booking snapshots';
   await visit('/admin/bookings');
   await page.waitForSelector('main table');
   await page.type('input[type="search"]', 'phase-c-' + businessTag);
@@ -278,6 +284,7 @@ try {
   await text(page, 'main', 'Simulated refund');
   assert.equal(await page.$('main a[href^="/tickets/"]'), null);
 
+  stage = 'report filters';
   await visit('/admin/reports');
   await text(page, 'main h2', 'Net revenue trend');
   await choose(page, 'Cinema', cinema.id);
@@ -313,12 +320,14 @@ try {
   await clickText(page, '.admin-business-quick-filters button', 'Revenue');
   await photo(page, 'reports');
 
+  stage = 'CSV download';
   const csv = (await download(page, 'csv', report.range)).toString('utf8');
   const summary = csv.split('\r\n')[1].split(',');
   for (const [column, key] of [[3, 'totalBookings'], [4, 'totalRevenue'], [5, 'avgOccupancy'], [10, 'grossPayments'], [11, 'simulatedRefunds'], [12, 'ticketsSold'], [13, 'showtimes']]) {
     assert.equal(Number(summary[column]), report.kpis[key]);
   }
   assert.equal(csv.includes(customers[0].email), false);
+  stage = 'PDF download';
   const pdf = await download(page, 'pdf', report.range);
   assert.match(pdf.subarray(0, 8).toString(), /^%PDF-/);
   if (capture || pdfReviewDir) {
@@ -326,6 +335,7 @@ try {
     console.log('Sample report expected figures ' + JSON.stringify(report.kpis));
   }
   if (pdfReviewDir) await savePdfReviewCases(page, date(-6), date(0));
+  stage = 'failed export and capsule retry';
   await page.waitForSelector('.admin-report-export summary[aria-disabled="false"]');
   await page.evaluate(() => {
     const originalFetch = window.fetch;
@@ -344,9 +354,16 @@ try {
   await page.keyboard.press('Tab');
   assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), 'Export as PDF');
   await page.keyboard.press('Enter');
-  await text(page, '.admin-toast [role="alert"]', 'Report export temporarily unavailable.');
+  await text(page, '.capsule-toast [role="alert"]', 'Report export temporarily unavailable.');
+  const retriedExport = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/admin/reports/export/pdf');
+  await clickText(page, '.capsule-toast[data-tone=error] button', 'Retry');
+  assert.equal((await retriedExport).status(), 200);
+  await text(page, '.capsule-toast[data-tone=success]', 'Report PDF downloaded');
   assert.deepEqual(errors, []);
   console.log('PASS business pages, account activation and protection, booking snapshots, PKT report data, and filtered CSV/PDF browser downloads');
+} catch (failure) {
+  console.error(`Admin business regression failed at ${stage}.`);
+  throw failure;
 } finally {
   await browser?.close();
   if (frontend) await new Promise((resolve) => frontend.httpServer.close(resolve));

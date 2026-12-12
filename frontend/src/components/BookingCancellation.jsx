@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useToasts } from './Toasts';
 import MovieImage from './MovieImage';
 import { useScrollLock } from '../hooks/useScrollLock';
 import { cancelCustomerBooking } from '../services/ticketService';
@@ -9,22 +10,24 @@ const secondary = 'rounded-xl border border-white/15 px-3 py-2 text-xs font-semi
 function CancellationDialog({ booking, onClose, onCancelled }) {
   const dialog = useRef(null);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState('');
+  const { notify, registerDialog } = useToasts();
   useScrollLock();
   useEffect(() => {
     const element = dialog.current;
     element.showModal();
-    return () => element.close();
-  }, []);
+    const unregister = registerDialog(element);
+    return () => { unregister(); element.close(); };
+  }, [registerDialog]);
 
   async function confirm() {
     if (pending) return;
     setPending(true);
-    setError('');
     try {
-      onCancelled(await cancelCustomerBooking(booking.bookingReference));
+      const result = await cancelCustomerBooking(booking.bookingReference);
+      notify('Booking cancelled. Your full simulated refund has been recorded.');
+      onCancelled(result);
     } catch (failure) {
-      setError(failure.message);
+      notify(`Booking could not be cancelled. ${failure.message}`, { tone: 'error' });
       setPending(false);
     }
   }
@@ -46,7 +49,6 @@ function CancellationDialog({ booking, onClose, onCancelled }) {
       <div><dt className="text-neutral-300">Simulated refund</dt><dd className="font-bold text-emerald-300">{formatPkr(booking.totalAmount)}</dd></div>
     </dl>
     <p className="my-4 text-sm text-neutral-300">Cancel at least two hours before screening for a full simulated refund. This cancels the entire booking and invalidates every ticket.</p>
-    {error && <p role="alert" className="mb-3 text-sm text-red-300">{error}</p>}
     <div className="flex flex-wrap justify-end gap-2">
       <button type="button" className={secondary} onClick={onClose} disabled={pending} autoFocus>Keep Booking</button>
       <button type="button" className="cv-btn-primary rounded-xl px-4 py-2 text-xs font-bold" onClick={confirm} disabled={pending}>

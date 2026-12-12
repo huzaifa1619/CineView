@@ -1,4 +1,5 @@
 const ApiError = require('../utils/ApiError');
+const { requireActiveAccount } = require('./accountSessions');
 const { withScreeningTransaction } = require('./screeningIntegrity');
 
 function cancellationWindow(start, now) {
@@ -26,11 +27,12 @@ function cancellationInfo(row) {
   };
 }
 
-async function cancelBooking(reference, userId) {
+async function cancelBooking(reference, userId, sessionId) {
   const normalized = String(reference || '').trim().toUpperCase();
   if (!/^CV-[A-Z0-9]{4,12}$/.test(normalized)) throw new ApiError(400, 'Invalid booking reference format.');
 
   return withScreeningTransaction(async (client) => {
+    await requireActiveAccount(client, userId, sessionId, { lock: true });
     const { rows: [booking] } = await client.query(
       `SELECT b.id, b.user_id, b.booking_status, b.reservation_id, ${cancellationFields}
        FROM bookings b JOIN showtimes s ON s.id = b.showtime_id

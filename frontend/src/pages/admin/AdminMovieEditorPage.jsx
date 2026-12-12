@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Clapperboard, Image, Info, Star } from 'lucide-react';
 import { AdminEditPanel, AdminEditor, useAdminLeaveGuard } from '../../components/admin/AdminEditor';
 import { AdminFormActions, AdminImageField, AdminNotice } from '../../components/admin/AdminUi';
-import { useAdminToasts } from '../../components/admin/AdminToasts';
+import { useToasts } from '../../components/Toasts';
 import { AdminField, AdminQueryState, AdminSelect, control, useAdminQuery } from '../../components/admin/AdminWorkspace';
 import AdminBackdropPreview from '../../components/admin/AdminBackdropPreview';
 import { createAdminMovie, fetchAdminGenres, fetchAdminMovie, updateAdminMovie } from '../../services/adminService';
@@ -46,7 +46,7 @@ function MovieForm({ movie, genres }) {
   const [error, setError] = useState('');
   const trailer = useRef(null);
   const navigate = useNavigate();
-  const { notify, clear } = useAdminToasts();
+  const { notify, clear } = useToasts();
   const errorKey = `movie-save-${movie?.id ?? 'new'}`;
   const guard = useAdminLeaveGuard(dirty, saving);
   const invalidTrailer = Boolean(form.trailerUrl.trim() && !parseYouTubeTrailer(form.trailerUrl));

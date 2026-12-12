@@ -37,4 +37,8 @@ async function apiRequest(endpoint, options = {}) {
   return data;
 }
 
-export { ApiClientError, apiRequest };
+function isRequestUnavailable(error) {
+  return !error.status || error.status >= 500;
+}
+
+export { ApiClientError, apiRequest, isRequestUnavailable };

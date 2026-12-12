@@ -10,7 +10,7 @@ async function createReservation(req, res, next) {
       return res.status(400).json({ success: false, message: 'showtimeId and seatIds are required.' });
 
     const intSeatIds = seatIds.map((id) => parseInt(id, 10));
-    const data = await reservationService.createReservation(userId, parseInt(showtimeId, 10), intSeatIds);
+    const data = await reservationService.createReservation(userId, parseInt(showtimeId, 10), intSeatIds, req.sessionId);
     return res.status(201).json({ success: true, ...data });
   } catch (err) {
     return next(err);
@@ -39,7 +39,7 @@ async function addSeats(req, res, next) {
       return res.status(400).json({ success: false, message: 'seatIds is required.' });
 
     const intSeatIds = seatIds.map((id) => parseInt(id, 10));
-    const data = await reservationService.addSeatsToReservation(reservationId, req.user.id, intSeatIds);
+    const data = await reservationService.addSeatsToReservation(reservationId, req.user.id, intSeatIds, req.sessionId);
     return res.json({ success: true, reservation: data });
   } catch (err) {
     return next(err);
@@ -54,7 +54,7 @@ async function removeSeat(req, res, next) {
     if (!reservationId || !seatId)
       return res.status(400).json({ success: false, message: 'Invalid IDs.' });
 
-    const data = await reservationService.removeSeatFromReservation(reservationId, req.user.id, seatId);
+    const data = await reservationService.removeSeatFromReservation(reservationId, req.user.id, seatId, req.sessionId);
     return res.json({ success: true, ...data });
   } catch (err) {
     return next(err);
@@ -67,7 +67,7 @@ async function cancelReservation(req, res, next) {
     if (!reservationId || reservationId <= 0)
       return res.status(400).json({ success: false, message: 'Invalid reservation ID.' });
 
-    const data = await reservationService.cancelReservation(reservationId, req.user.id);
+    const data = await reservationService.cancelReservation(reservationId, req.user.id, req.sessionId);
     return res.json({ success: true, ...data });
   } catch (err) {
     return next(err);

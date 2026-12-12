@@ -86,7 +86,7 @@ export function AdminTable({ columns, rows, empty, pagination, minWidth = '48rem
 
 const statusStyle = {
   confirmed: 'emerald', succeeded: 'emerald', active: 'emerald', running: 'emerald',
-  failed: 'red', cancelled: 'red', scheduled: 'sky', unpaid: 'amber',
+  failed: 'red', cancelled: 'red', deleted: 'red', scheduled: 'sky', unpaid: 'amber',
   now_showing: 'emerald', coming_soon: 'amber', featured: 'red', admin: 'red',
 };
 const colors = {
@@ -124,7 +124,7 @@ export function AdminAvatar({ name }) {
 }
 
 export function AdminEmail({ value }) {
-  return <span className="block max-w-44 truncate" title={value}>{value}</span>;
+  return <span className="block max-w-44 truncate" title={value ?? undefined}>{value ?? '—'}</span>;
 }
 
 const pakistanDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit' });

@@ -1,6 +1,7 @@
 import { Component, lazy, Suspense, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Box, X } from 'lucide-react';
 import { useScrollLock } from '../../hooks/useScrollLock';
+import { useToasts } from '../Toasts';
 import BrandLogo from '../BrandLogo';
 
 const AuditoriumScene = lazy(() => import('./AuditoriumScene'));
@@ -34,6 +35,7 @@ function supportsWebGL() {
 function PreviewDialog({ snapshot, booking, close }) {
   const dialog = useRef(null);
   const heading = useId();
+  const { registerDialog } = useToasts();
   const [contextLost, setContextLost] = useState(false);
   const onContextLoss = useCallback(() => setContextLost(true), []);
   useScrollLock();
@@ -41,8 +43,9 @@ function PreviewDialog({ snapshot, booking, close }) {
   useLayoutEffect(() => {
     const element = dialog.current;
     element.showModal();
-    return () => element.close();
-  }, []);
+    const unregister = registerDialog(element);
+    return () => { unregister(); element.close(); };
+  }, [registerDialog]);
 
   return <dialog ref={dialog} aria-labelledby={heading}
     onCancel={(event) => { event.preventDefault(); close(); }}

@@ -1,6 +1,7 @@
 const db = require('../config/db');
 const ApiError = require('../utils/ApiError');
 const { requirePositiveInteger, requireQueryString } = require('../utils/adminInput');
+const { requireActiveAccount, revokeAll } = require('./accountSessions');
 const { buildCsv } = require('../utils/csv');
 
 function buildUserFilters({ q = '', role = '', status = '', joinedRange = '' }) {
@@ -20,7 +21,9 @@ function buildUserFilters({ q = '', role = '', status = '', joinedRange = '' }) 
   if (status === 'active') {
     conditions.push('u.is_active = TRUE');
   } else if (status === 'inactive') {
-    conditions.push('u.is_active = FALSE');
+    conditions.push('u.is_active = FALSE AND u.deleted_at IS NULL');
+  } else if (status === 'deleted') {
+    conditions.push('u.deleted_at IS NOT NULL');
   }
 
   if (joinedRange === '7d') {
@@ -48,10 +51,11 @@ async function listAdminUsers({ q = '', role = '', status = '', joinedRange = ''
 
   const statsRes = await db.query(
     `SELECT
-       COUNT(*) FILTER (WHERE role = 'user')::int AS total_customers,
-       COUNT(*) FILTER (WHERE role = 'user' AND created_at >= NOW() - INTERVAL '30 days')::int AS new_last_30d,
+       COUNT(*) FILTER (WHERE role = 'user' AND deleted_at IS NULL)::int AS total_customers,
+       COUNT(*) FILTER (WHERE role = 'user' AND deleted_at IS NULL AND created_at >= NOW() - INTERVAL '30 days')::int AS new_last_30d,
        COUNT(*) FILTER (WHERE is_active = TRUE)::int AS active_accounts,
-       COUNT(*)::int AS total_accounts,
+       COUNT(*) FILTER (WHERE deleted_at IS NULL)::int AS total_accounts,
+       COUNT(*) FILTER (WHERE deleted_at IS NOT NULL)::int AS deleted_accounts,
        (SELECT COUNT(*)::int FROM bookings WHERE booking_status = 'confirmed') AS total_bookings
      FROM users`
   );
@@ -67,9 +71,10 @@ async function listAdminUsers({ q = '', role = '', status = '', joinedRange = ''
     `SELECT
        u.id,
        u.full_name AS "fullName",
-       u.email,
+       CASE WHEN u.deleted_at IS NULL THEN u.email END AS email,
        u.role,
        u.is_active AS "isActive",
+       (u.deleted_at IS NOT NULL) AS "isDeleted",
        u.created_at AS "createdAt",
        COUNT(b.id) FILTER (WHERE b.booking_status = 'confirmed')::int AS "totalBookings",
        COALESCE(SUM(b.total_amount) FILTER (WHERE b.booking_status = 'confirmed'), 0)::numeric(12,2) AS "totalSpent"
@@ -99,9 +104,10 @@ async function getAdminUserDetail(id) {
     `SELECT
        u.id,
        u.full_name AS "fullName",
-       u.email,
+       CASE WHEN u.deleted_at IS NULL THEN u.email END AS email,
        u.role,
        u.is_active AS "isActive",
+       (u.deleted_at IS NOT NULL) AS "isDeleted",
        u.created_at AS "createdAt",
        (SELECT COUNT(*)::int FROM bookings b WHERE b.user_id = u.id AND b.booking_status = 'confirmed') AS "totalBookings"
      FROM users u
@@ -153,7 +159,7 @@ async function getAdminUserDetail(id) {
   };
 }
 
-async function updateUserStatus(targetId, { isActive }, actingAdminId) {
+async function updateUserStatus(targetId, { isActive }, actingAdminId, sessionId) {
   const id = Number(targetId);
   if (!Number.isSafeInteger(id) || id <= 0) throw new ApiError(400, 'A valid user ID is required.');
   if (typeof isActive !== 'boolean') {
@@ -164,17 +170,18 @@ async function updateUserStatus(targetId, { isActive }, actingAdminId) {
   try {
     await client.query('BEGIN');
     await client.query('SELECT pg_advisory_xact_lock(724913, 8)');
-    const actor = await client.query("SELECT id FROM users WHERE id = $1 AND role = 'admin' AND is_active", [actingAdminId]);
-    if (!actor.rowCount) throw new ApiError(403, 'An active administrator account is required.');
+    const actor = await requireActiveAccount(client, actingAdminId, sessionId, { lock: true });
+    if (actor.role !== 'admin') throw new ApiError(403, 'An active administrator account is required.');
 
     const targetRes = await client.query(
-      'SELECT id, full_name, email, role, is_active, created_at FROM users WHERE id = $1 LIMIT 1',
+      'SELECT id, full_name, email, role, is_active, created_at, deleted_at FROM users WHERE id = $1 FOR UPDATE',
       [id]
     );
     if (targetRes.rows.length === 0) {
       throw new ApiError(404, 'User not found.');
     }
     const target = targetRes.rows[0];
+    if (target.deleted_at) throw new ApiError(409, 'Deleted accounts cannot be reactivated.');
 
     if (id === Number(actingAdminId) && isActive === false) {
       throw new ApiError(400, 'You cannot deactivate your own admin account.');
@@ -197,6 +204,7 @@ async function updateUserStatus(targetId, { isActive }, actingAdminId) {
       [isActive, id]
     );
 
+    if (!isActive) await revokeAll(client, id);
     await client.query('COMMIT');
     return updateRes.rows[0];
   } catch (err) {
@@ -213,9 +221,9 @@ async function exportUsersCsv(filters = {}) {
     `SELECT
        u.id,
        u.full_name,
-       u.email,
+       CASE WHEN u.deleted_at IS NULL THEN u.email END AS email,
        u.role,
-       CASE WHEN u.is_active THEN 'Active' ELSE 'Inactive' END AS status,
+       CASE WHEN u.deleted_at IS NOT NULL THEN 'Deleted' WHEN u.is_active THEN 'Active' ELSE 'Inactive' END AS status,
        TO_CHAR(u.created_at AT TIME ZONE 'Asia/Karachi', 'YYYY-MM-DD HH24:MI') AS joined_pkt,
        COUNT(b.id) FILTER (WHERE b.booking_status = 'confirmed')::int AS total_bookings,
        COALESCE(SUM(b.total_amount) FILTER (WHERE b.booking_status = 'confirmed'), 0)::numeric(12,2) AS total_spent

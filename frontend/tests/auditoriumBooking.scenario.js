@@ -38,6 +38,7 @@ export async function runAuditoriumBookingChecks({ page, mobile, competitor, scr
     await waitView(tab, 'overview');
   };
   console.log('Checking 2D hold handoff and 3D deselection.');
+  await page.bringToFront();
   await booking(page, origin, screening);
   await page.click('button[aria-label^="Seat A1 "]');
   await page.waitForSelector('button[aria-label="Remove seat A1"]');
@@ -111,7 +112,7 @@ export async function runAuditoriumBookingChecks({ page, mobile, competitor, scr
   }
   await chooseSeat(page, 'A8');
   await clickText(page, buttons, 'Select Seat');
-  await page.waitForFunction(() => document.querySelector('dialog [role="status"]')?.textContent.includes('maximum of 6 seats'));
+  await page.waitForFunction(() => document.querySelector('dialog .capsule-toast')?.textContent.includes('maximum of 6 seats'));
   assert.equal((await holdState(page, screening)).held.length, 6);
   await page.click(`${panel} button[aria-label="Release seat A1"]`);
   await count(5);
@@ -150,12 +151,13 @@ export async function runAuditoriumBookingChecks({ page, mobile, competitor, scr
   if (claimError) throw claimError;
   await page.waitForSelector(`${panel} [data-seat-availability="locked"]`);
   assert.equal(await page.$$eval(`${panel} button`, (nodes) => nodes.some((button) => button.textContent.trim() === 'Select Seat')), false);
-  assert.match(await page.$eval(`${panel} [role="status"]`, (node) => node.textContent), /already reserved/i);
+  assert.match(await page.$eval('dialog .capsule-toast[data-tone="warning"]', (node) => node.textContent), /already reserved/i);
   assert.equal((await holdState(page, screening)).reservation.expiresAt, first.expiresAt);
   await photo(page, '04-unavailable-seat');
   console.log('PASS the six-seat limit and a real 409 from a competing seat claim. The locked seat still opens in POV.');
 
   if (checkInteractions) {
+    await mobile.bringToFront();
     await mobile.setViewport({ width: 412, height: 850, isMobile: true, hasTouch: true });
     await mobile.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
     await booking(mobile, origin, screening);
@@ -229,11 +231,13 @@ export async function runAuditoriumBookingChecks({ page, mobile, competitor, scr
   await count(1);
   const short = (await holdState(page, expiryScreening)).reservation;
   await shortenHold(short.id);
+  const shortened = (await holdState(page, expiryScreening)).reservation;
   await booking(page, origin, expiryScreening);
   await openPreview(page);
   await waitView(page, 'seat');
   await page.waitForFunction((selector) => /seat hold has expired/i.test(document.querySelector(selector)?.textContent ?? ''),
-    { timeout: 16000 }, `${panel} [role="status"]`);
+    { timeout: 32000 }, `${panel} [role="status"]`);
+  assert.ok(await page.evaluate((deadline) => Date.now() >= Date.parse(deadline), shortened.expiresAt));
   await count(0);
   assert.equal(await page.$$eval(`${panel} button`, (nodes) => nodes.find((button) =>
     button.textContent.trim() === 'Continue to Checkout').disabled), true);

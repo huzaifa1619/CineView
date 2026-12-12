@@ -4,7 +4,6 @@ import {
   Armchair,
   ArrowLeft,
   Calendar,
-  Check,
   CheckCircle2,
   Clock,
   Copy,
@@ -16,6 +15,7 @@ import {
   ShieldCheck,
   Ticket,
 } from 'lucide-react';
+import { useToasts } from '../components/Toasts';
 import Navbar from '../components/Navbar';
 import BookingCancellation from '../components/BookingCancellation';
 import Footer from '../components/Footer';
@@ -43,13 +43,12 @@ function formatMethodLabel(method) {
 }
 
 export default function BookingConfirmationPage() {
+  const { notify } = useToasts();
   const { bookingReference } = useParams();
   const [booking, setBooking] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
-  const [cancelledNow, setCancelledNow] = useState(false);
 
   const loadBooking = useCallback(async () => {
     setLoading(true);
@@ -85,19 +84,21 @@ export default function BookingConfirmationPage() {
     if (!booking?.bookingReference) return;
     try {
       await navigator.clipboard.writeText(booking.bookingReference);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2200);
     } catch {
-      // Fallback for restricted clipboard contexts
       const el = document.createElement('textarea');
       el.value = booking.bookingReference;
       document.body.appendChild(el);
       el.select();
-      document.execCommand('copy');
-      document.body.removeChild(el);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2200);
+      try {
+        if (!document.execCommand('copy')) throw new Error();
+      } catch {
+        notify('Could not copy the booking reference.', { tone: 'error', duration: 6000 });
+        return;
+      } finally {
+        el.remove();
+      }
     }
+    notify('Booking reference copied!');
   };
 
   const cancelled = booking?.status === 'cancelled';
@@ -172,8 +173,8 @@ export default function BookingConfirmationPage() {
                   <h1 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
                     {cancelled ? 'Booking Cancelled' : 'Booking Confirmed!'}
                   </h1>
-                  <p role={cancelledNow ? 'status' : undefined} className="text-sm text-neutral-300 mt-1">
-                    {cancelledNow ? 'Booking cancelled. Your full simulated refund has been recorded.' : cancelled ? 'These tickets are no longer valid for admission.' : 'Your movie tickets have been successfully booked.'}
+                  <p className="text-sm text-neutral-300 mt-1">
+                    {cancelled ? 'These tickets are no longer valid for admission.' : 'Your movie tickets have been successfully booked.'}
                   </p>
                 </div>
               </div>
@@ -310,18 +311,9 @@ export default function BookingConfirmationPage() {
                             aria-label="Copy booking reference"
                             className="p-1.5 rounded-lg bg-white/5 hover:bg-white/15 text-neutral-200 transition-colors"
                           >
-                            {copied ? (
-                              <Check size={16} className="text-emerald-400" />
-                            ) : (
-                              <Copy size={16} />
-                            )}
+                            <Copy size={16} />
                           </button>
                         </div>
-                        {copied && (
-                          <p className="text-xs font-semibold text-emerald-400 mt-1.5">
-                            Booking reference copied!
-                          </p>
-                        )}
                       </div>
 
                       {/* Payment Status Card */}
@@ -393,6 +385,9 @@ export default function BookingConfirmationPage() {
                       setDownloading(true);
                       try {
                         await downloadTicketPdf(booking.bookingReference);
+                        notify('Ticket PDF downloaded.');
+                      } catch (error) {
+                        notify(`Ticket download failed. ${error.message}`, { tone: 'error', duration: 6500 });
                       } finally {
                         setDownloading(false);
                       }
@@ -425,7 +420,6 @@ export default function BookingConfirmationPage() {
                 <div className="text-center">
                   <BookingCancellation booking={booking} onCancelled={(result) => {
                     setBooking((current) => ({ ...current, status: result.status, cancellation: result.cancellation }));
-                    setCancelledNow(true);
                   }} />
                 </div>
                 <div className="flex flex-wrap items-center justify-center gap-4 pt-1">

@@ -14,6 +14,7 @@ import DigitalTicketPage from '../pages/DigitalTicketPage';
 import VerifyTicketPage from '../pages/VerifyTicketPage';
 import ProtectedRoute from '../components/ProtectedRoute';
 
+const AccountPage = lazy(() => import('../pages/AccountPage'));
 const AdminDashboardPage = lazy(() => import('../pages/admin/AdminDashboardPage'));
 const AdminMoviesPage = lazy(() => import('../pages/admin/AdminMoviesPage'));
 const AdminCinemasPage = lazy(() => import('../pages/admin/AdminCinemasPage'));
@@ -26,7 +27,6 @@ const AdminBookingsPage = lazy(() => import('../pages/admin/AdminBookingsPage'))
 const AdminBookingDetailsPage = lazy(() => import('../pages/admin/AdminBookingDetailsPage'));
 const AdminUsersPage = lazy(() => import('../pages/admin/AdminUsersPage'));
 const AdminReportsPage = lazy(() => import('../pages/admin/AdminReportsPage'));
-const AdminToasts = lazy(() => import('../components/admin/AdminToasts'));
 const adminLoading = <div role="status" className="grid min-h-screen place-items-center bg-[#080808] text-neutral-300">Loading admin page…</div>;
 
 export default function AppRoutes() {
@@ -89,6 +89,11 @@ export default function AppRoutes() {
           </ProtectedRoute>
         }
       />
+      <Route path="/account/:section?" element={<ProtectedRoute>
+        <Suspense fallback={<div role="status" className="grid min-h-screen place-items-center">Loading account settings…</div>}>
+          <AccountPage />
+        </Suspense>
+      </ProtectedRoute>} />
       <Route path="/verify-ticket/:token" element={<VerifyTicketPage />} />
 
       <Route
@@ -96,7 +101,7 @@ export default function AppRoutes() {
         element={
           <ProtectedRoute requiredRole="admin">
             <Suspense fallback={adminLoading}>
-              <AdminToasts><Suspense fallback={adminLoading}><Outlet /></Suspense></AdminToasts>
+              <Outlet />
             </Suspense>
           </ProtectedRoute>
         }

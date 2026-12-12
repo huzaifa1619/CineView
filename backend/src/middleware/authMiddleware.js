@@ -17,12 +17,16 @@ async function requireAuth(req, res, next) {
       throw new ApiError(401, 'Session expired or invalid. Please log in again.');
     }
 
-    const user = await authService.getUserById(payload.sub);
+    if (typeof payload.jti !== 'string' || !/^[0-9a-f-]{36}$/.test(payload.jti)) {
+      throw new ApiError(401, 'Session expired or invalid. Please log in again.');
+    }
+    const user = await authService.getUserById(payload.sub, payload.jti);
     if (!user) {
       throw new ApiError(401, 'Authentication required.');
     }
 
     req.user = user;
+    req.sessionId = payload.jti;
     return next();
   } catch (err) {
     return next(err);

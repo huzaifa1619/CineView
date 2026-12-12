@@ -15,6 +15,7 @@ dist/
 build/
 **/dist/
 backend/uploads/
+backend/avatar-storage/
 **/build/
 
 # Local database backups

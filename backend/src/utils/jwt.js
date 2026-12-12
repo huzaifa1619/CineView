@@ -1,7 +1,7 @@
 const jwt = require('jsonwebtoken');
 const env = require('../config/env');
 
-function signAuthToken(user) {
+function signAuthToken(user, sessionId) {
   return jwt.sign(
     {
       sub: user.id,
@@ -10,12 +10,14 @@ function signAuthToken(user) {
     env.JWT_SECRET,
     {
       expiresIn: env.JWT_EXPIRES_IN,
+      jwtid: sessionId,
+      algorithm: 'HS256',
     }
   );
 }
 
 function verifyAuthToken(token) {
-  return jwt.verify(token, env.JWT_SECRET);
+  return jwt.verify(token, env.JWT_SECRET, { algorithms: ['HS256'] });
 }
 
 function getCookieOptions() {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useToasts } from '../components/Toasts';
 import { useAuth } from '../hooks/useAuth';
 import { getGuestPreference, PreferredCinemaContext, setGuestPreference, useGuestPreference } from '../hooks/usePreferredCinema';
 import { apiRequest } from '../services/api';
@@ -6,6 +7,7 @@ import { apiRequest } from '../services/api';
 const endpoint = '/auth/me/preferred-cinema';
 
 export default function PreferredCinemaProvider({ children }) {
+  const { notify } = useToasts();
   const { session, isCurrentSession } = useAuth();
   const guestId = useGuestPreference();
   const [account, setAccount] = useState(null);
@@ -42,7 +44,8 @@ export default function PreferredCinemaProvider({ children }) {
     if (session.loading || !isCurrentSession(session)) return;
     if (!session.user) {
       setGuestPreference(id);
-      return;
+      notify(id === null ? 'Preferred cinema removed.' : 'Preferred cinema saved.');
+      return true;
     }
     if (!current?.binding || edit.current?.session === session) return;
     const controller = new AbortController();
@@ -58,11 +61,14 @@ export default function PreferredCinemaProvider({ children }) {
       if (controller.signal.aborted || !isCurrentSession(session)) return;
       if (data.accountId !== session.user.id || current.binding !== data.sessionBinding) throw new Error('Session changed');
       setAccount({ session, id: data.cinemaId, binding: data.sessionBinding });
+      notify(id === null ? 'Preferred cinema removed.' : 'Preferred cinema saved.');
+      return true;
     } catch (error) {
       if (controller.signal.aborted || !isCurrentSession(session)) return;
       setAccount(error.status === 401 || error.status === 409
         ? { session, error: 'Your session changed. Reload before updating your preferred cinema.' }
-        : { ...current, error: 'Could not update your preferred cinema. Try again.' });
+        : current);
+      notify(`Could not update your preferred cinema. ${error.message}`, { tone: 'error', duration: 6000 });
     } finally {
       if (edit.current?.controller === controller) edit.current = null;
     }

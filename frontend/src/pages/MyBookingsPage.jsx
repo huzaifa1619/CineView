@@ -42,7 +42,6 @@ export default function MyBookingsPage() {
   const [activeTab, setActiveTab] = useState('upcoming');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
 
   const loadBookings = useCallback(async () => {
     setLoading(true);
@@ -156,7 +155,6 @@ export default function MyBookingsPage() {
 
             {/* Main Bookings Area */}
             <section className="lg:col-span-9 space-y-6">
-              {notice && <p role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-950/50 p-3 text-sm text-emerald-200">{notice}</p>}
               <div>
                 <div className="flex items-center gap-2.5">
                   <Ticket size={24} className="text-[#E50914]" />
@@ -383,7 +381,6 @@ export default function MyBookingsPage() {
                             setBookings((items) => items.map((item) => item.id === booking.id
                               ? { ...item, status: result.status, cancellation: result.cancellation } : item));
                             setCounts((previous) => ({ ...previous, upcoming: Math.max(0, previous.upcoming - 1) }));
-                            setNotice('Booking cancelled. Your full simulated refund has been recorded.');
                             setActiveTab('all');
                           }} />
                         </div>

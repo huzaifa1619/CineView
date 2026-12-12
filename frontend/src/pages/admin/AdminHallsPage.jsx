@@ -4,7 +4,8 @@ import { Armchair, BarChart3, Building2, Grid3X3, MousePointer2, Pencil, Plus, R
 import { AdminEditPanel, AdminEditor, useAdminLeaveGuard } from '../../components/admin/AdminEditor';
 import { AdminButton, AdminConfirm, AdminEmpty, AdminFormActions, AdminNotice, formatPkr } from '../../components/admin/AdminUi';
 import { AdminField, AdminQueryState, AdminSelect, control, useAdminQuery } from '../../components/admin/AdminWorkspace';
-import { useAdminToasts } from '../../components/admin/AdminToasts';
+import { useToasts } from '../../components/Toasts';
+import { isRequestUnavailable } from '../../services/api';
 import HallSeatGrid from '../../components/admin/HallSeatGrid';
 import { createAdminHall, deleteAdminHall, fetchAdminCinemas, fetchAdminHalls, fetchHallLayout, updateAdminHall, updateHallLayout } from '../../services/adminService';
 
@@ -60,7 +61,7 @@ function HallFields({ form, update, cinemas, creating }) {
 
 function CreateHall({ cinemas, preferredCinema }) {
   const navigate = useNavigate();
-  const { notify, clear } = useAdminToasts();
+  const { notify, clear } = useToasts();
   const [form, setForm] = useState(() => fieldsFor(null, preferredCinema ?? cinemas.find(({ isActive }) => isActive)?.id));
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -109,7 +110,7 @@ function HallWorkspace({ initial, currentHall, cinemas, halls, cinemaId, onSelec
   const [saving, setSaving] = useState('');
   const [detailsError, setDetailsError] = useState('');
   const [layoutError, setLayoutError] = useState('');
-  const { notify, clear } = useAdminToasts();
+  const { notify, clear } = useToasts();
   const storedSeats = useMemo(() => new Map(layout.seats.map((seat) => [seat.id, seat])), [layout.seats]);
   const selectedSeats = Array.from(selected, (id) => edits[id] ?? storedSeats.get(id));
   const makeAisles = selectedSeats.some((seat) => !seat.isAisle);
@@ -241,7 +242,10 @@ function HallWorkspace({ initial, currentHall, cinemas, halls, cinemaId, onSelec
       const result = await deleteAdminHall(hall.id);
       guard.finish(root + '?cinema=' + hall.cinemaId, result.message, { tone: result.deactivated ? 'warning' : 'success' });
       reloadVenues();
-    } catch (failure) { setRemoveError(failure.message); }
+    } catch (failure) {
+      if (isRequestUnavailable(failure)) notify('Hall removal could not be confirmed. Please try again.', { tone: 'error' });
+      else setRemoveError(failure.message);
+    }
     finally { setSaving(''); }
   }
 

@@ -155,10 +155,10 @@ try {
   await page.waitForFunction((selector, initial) => [...document.querySelectorAll(`${selector} input[inputmode="decimal"]`)]
     .some((input, index) => input.value !== initial[index]), {}, dialog, clicked);
   await clickText(page, `${dialog} button`, 'Use My Current Location');
-  await waitText(page, `${dialog} [role="status"]`, 'permission was denied');
+  await waitText(page, '.capsule-toast[data-tone="warning"] [role="status"]', 'permission was denied');
   await page.evaluate(() => { window.locationMode = 'granted'; });
   await clickText(page, `${dialog} button`, 'Use My Current Location');
-  await waitText(page, `${dialog} [role="status"]`, 'added to this draft');
+  await waitText(page, '.capsule-toast[data-tone="success"] [role="status"]', 'added to this draft');
   assert.deepEqual(await values(page), ['32.1', '72.25']);
   await setInput(page, `${dialog} input[inputmode="decimal"]:first-of-type`, '91');
   await clickText(page, `${dialog} button`, 'Save Cinema');

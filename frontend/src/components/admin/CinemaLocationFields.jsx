@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { LocateFixed, MapPin } from 'lucide-react';
+import { useToasts } from '../Toasts';
 import { hasCoordinates } from '../../utils/cinemaDistance';
 import { commonFacilities, getFacilityIcon } from '../../utils/cinemaFacilities';
 
@@ -39,9 +40,10 @@ export function CinemaFacilityFields({ values, onChange, existing }) {
 }
 
 export function CinemaLocationFields({ form, update, busy }) {
+  const { notify, clear } = useToasts();
   const attempt = useRef(0);
   const [locating, setLocating] = useState(false);
-  const [status, setStatus] = useState('');
+  const noticeKey = 'admin-cinema-location';
   const point = {
     latitude: form.latitude.trim() ? Number(form.latitude) : null,
     longitude: form.longitude.trim() ? Number(form.longitude) : null,
@@ -53,32 +55,32 @@ export function CinemaLocationFields({ form, update, busy }) {
   function change(fields) {
     attempt.current++;
     setLocating(false);
-    setStatus('');
+    clear(noticeKey);
     update(fields);
   }
 
   function locate() {
     if (!navigator.geolocation) {
-      setStatus('Browser location is unavailable. Use the map or enter coordinates.');
+      notify('Browser location is unavailable. Use the map or enter coordinates.', { tone: 'warning', key: noticeKey });
       return;
     }
     const request = ++attempt.current;
     setLocating(true);
-    setStatus('Finding your location…');
+    clear(noticeKey);
     navigator.geolocation.getCurrentPosition(({ coords }) => {
       if (request !== attempt.current) return;
       setLocating(false);
       if (!hasCoordinates(coords)) {
-        setStatus('A valid location could not be found. Use the map or enter coordinates.');
+        notify('A valid location could not be found. Use the map or enter coordinates.', { tone: 'warning', key: noticeKey });
         return;
       }
       update({ latitude: String(coords.latitude), longitude: String(coords.longitude) });
-      setStatus('Current location added to this draft. Review the pin before saving.');
+      notify('Current location added to this draft. Review the pin before saving.', { key: noticeKey });
     }, ({ code }) => {
       if (request !== attempt.current) return;
       setLocating(false);
       const reason = ({ 1: 'Location permission was denied.', 3: 'Location request timed out.' })[code] ?? 'Browser location is unavailable.';
-      setStatus(`${reason} Use the map or enter coordinates.`);
+      notify(`${reason} Use the map or enter coordinates.`, { tone: 'warning', key: noticeKey });
     }, { timeout: 10000, maximumAge: 0 });
   }
 
@@ -101,10 +103,9 @@ export function CinemaLocationFields({ form, update, busy }) {
     </div>
     <div className="flex flex-wrap gap-2">
       <button type="button" className={`${buttonStyle} border-red-400/35 bg-red-950/50`} disabled={locating}
-        onClick={locate}><LocateFixed size={15} aria-hidden="true" /> Use My Current Location</button>
+        onClick={locate}><LocateFixed size={15} aria-hidden="true" /> {locating ? 'Finding your location…' : 'Use My Current Location'}</button>
       <button type="button" className={buttonStyle} disabled={!form.latitude && !form.longitude && !locating}
         onClick={() => change({ latitude: '', longitude: '' })}>Clear Location</button>
     </div>
-    {status && <p role="status" className="text-xs text-neutral-300">{status}</p>}
   </section>;
 }

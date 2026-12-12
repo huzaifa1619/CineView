@@ -1,11 +1,13 @@
 import { useState, useRef, useEffect } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import {
   Clapperboard,
   ChevronDown,
   Home,
   LayoutDashboard,
   LogOut,
+  MapPin,
+  User,
   Menu,
   Search,
   Ticket,
@@ -13,17 +15,8 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import BrandLogo from './BrandLogo';
+import AccountAvatar from './AccountAvatar';
 import NearbyCinemas from './NearbyCinemas';
-
-function getUserInitials(fullName) {
-  const parts = String(fullName || '')
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
-  if (parts.length === 0) return 'U';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
 
 const GLASS_PILL_STYLE = {
   background: 'rgba(14, 14, 18, 0.82)',
@@ -33,9 +26,16 @@ const GLASS_PILL_STYLE = {
   boxShadow: '0 8px 28px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06)',
 };
 
-export default function Navbar() {
+export default function Navbar({ nearby, confirmSignOut } = {}) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const menu = useRef(null);
+  const profileMenu = [
+    { to: '/account', label: 'My Account', icon: User, active: pathname.startsWith('/account') && pathname !== '/account/cinema-preferences' },
+    { to: '/my-bookings', label: 'My Bookings', icon: Ticket, active: pathname === '/my-bookings' },
+    { to: '/account/cinema-preferences', label: 'Preferred Cinema', icon: MapPin, active: pathname === '/account/cinema-preferences' },
+  ];
 
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -73,11 +73,30 @@ export default function Navbar() {
     };
   }, []);
 
-  async function handleLogout() {
+  useEffect(() => {
+    if (dropdownOpen) menu.current?.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
+  }, [dropdownOpen]);
+
+  function moveMenuFocus(event) {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const items = [...menu.current.querySelectorAll('[role="menuitem"]')];
+    const current = items.indexOf(document.activeElement);
+    const next = { Home: 0, End: items.length - 1, ArrowDown: (current + 1) % items.length,
+      ArrowUp: (current - 1 + items.length) % items.length }[event.key];
+    items[next]?.focus();
+  }
+
+  function handleLogout() {
+    profileButton.current?.focus();
     setDropdownOpen(false);
     setMobileMenuOpen(false);
-    await logout();
-    navigate('/');
+    async function signOut() {
+      await logout();
+      navigate('/');
+    }
+    if (confirmSignOut?.current) confirmSignOut.current(signOut);
+    else void signOut();
   }
 
   function handleSearchSubmit(e) {
@@ -94,11 +113,11 @@ export default function Navbar() {
         : 'text-neutral-300 border-transparent hover:text-white hover:bg-white/[0.07]'
     }`;
 
-  const initials = getUserInitials(user?.fullName);
+  const menuItem = 'flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium text-white hover:bg-red-500/15 focus-visible:outline focus-visible:outline-red-400';
 
   return (
     <header
-      className="pointer-events-none fixed inset-x-0 top-3 z-40 px-[3.5%]"
+      className={`pointer-events-none fixed inset-x-0 top-3 px-[3.5%] ${dropdownOpen ? 'z-[95]' : 'z-40'}`}
     >
       <div className="w-full flex items-center justify-between gap-3">
         {/* Left: Independent CineView Logo */}
@@ -136,7 +155,7 @@ export default function Navbar() {
 
         {/* Right: Separate Rounded Glass Container for Search & Profile/Auth */}
         <div
-          className="pointer-events-auto relative flex items-center gap-2 px-2 py-1.5 rounded-full"
+          className="pointer-events-auto relative flex min-w-0 items-center gap-2 px-2 py-1.5 rounded-full"
           style={GLASS_PILL_STYLE}
         >
           <form onSubmit={handleSearchSubmit} className="hidden sm:flex items-center relative">
@@ -155,57 +174,48 @@ export default function Navbar() {
             />
           </form>
 
-          <NearbyCinemas onOpen={() => { setDropdownOpen(false); setMobileMenuOpen(false); }} />
+          <NearbyCinemas openHandle={nearby} onOpen={() => { setDropdownOpen(false); setMobileMenuOpen(false); }} />
           <span className="hidden sm:block w-px h-5 bg-white/10" aria-hidden="true" />
 
           {user ? (
-            <div className="relative" ref={dropdownRef}>
+            <div className="relative min-w-0" ref={dropdownRef} onBlur={(event) => {
+              if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setDropdownOpen(false);
+            }}>
               <button
                 ref={profileButton}
                 type="button"
                 onClick={() => { setMobileMenuOpen(false); setDropdownOpen((o) => !o); }}
-                className="flex items-center gap-2 pl-1 pr-2 py-0.5 rounded-full text-sm font-medium hover:bg-white/[0.07] text-white transition-colors"
+                className="flex w-full min-w-0 items-center gap-2 pl-1 pr-2 py-0.5 rounded-full text-sm font-medium hover:bg-white/[0.07] text-white transition-colors"
+                onKeyDown={(event) => {
+                  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); setDropdownOpen(true); }
+                }}
                 aria-expanded={dropdownOpen}
                 aria-haspopup="menu"
                 aria-label={`Account menu for ${user.fullName}`}
               >
-                <span
-                  className="w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-extrabold text-white flex-shrink-0"
-                  style={{
-                    background: 'linear-gradient(135deg, #E50914 0%, #8A060D 100%)',
-                    border: '1px solid rgba(255, 77, 88, 0.55)',
-                  }}
-                >
-                  {initials}
-                </span>
-                <span className="hidden lg:inline max-w-[120px] truncate text-xs font-semibold">
+                <AccountAvatar user={user} className="size-7 text-[11px]" />
+                <span className="max-w-[72px] sm:max-w-[95px] lg:max-w-[138px] truncate text-xs font-semibold">
                   {user.fullName}
                 </span>
                 <ChevronDown size={13} className="text-neutral-400 flex-shrink-0" />
               </button>
 
               {dropdownOpen && (
-                <div className="absolute right-0 top-full mt-4 w-56 z-50">
-                  <div role="menu" className="cv-glass-card rounded-xl p-2">
-                    <div className="px-3 py-2 border-b border-white/10 mb-1">
-                      <p className="text-xs font-semibold text-white truncate">{user.fullName}</p>
-                      <p className="text-[11px] text-neutral-400 truncate">{user.email}</p>
-                    </div>
-                    {user.role === 'admin' && (
-                      <Link to="/admin/dashboard" role="menuitem" onClick={() => setDropdownOpen(false)}
-                        className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-white hover:bg-white/10 focus-visible:bg-white/10">
-                        <LayoutDashboard size={14} aria-hidden="true" /> Admin Panel
-                      </Link>
-                    )}
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={handleLogout}
-                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-[#FF2632] hover:bg-white/10 transition-colors"
-                    >
-                      <LogOut size={14} /> Logout
-                    </button>
-                  </div>
+                <div ref={menu} role="menu" aria-label="Account options" onKeyDown={moveMenuFocus}
+                  className="absolute right-0 top-full mt-3 w-56 z-50 rounded-xl border border-white/15 bg-[#151216] p-1.5 shadow-[0_16px_46px_#000b] [animation:cv-profile-menu-in_.16s_ease-out] motion-reduce:animate-none">
+                  {user.role === 'admin' && <Link to="/admin/dashboard" role="menuitem" tabIndex={-1}
+                    onClick={() => setDropdownOpen(false)} className={menuItem}>
+                    <LayoutDashboard size={16} aria-hidden="true" /> Admin Panel
+                  </Link>}
+                  {profileMenu.map(({ to, label, icon: Icon, active }) => <Link key={to} to={to} role="menuitem" tabIndex={-1}
+                    onClick={() => { profileButton.current?.focus(); setDropdownOpen(false); }} aria-current={active ? 'page' : undefined}
+                    className={menuItem + (active ? ' bg-red-500/20' : '')}>
+                    <Icon size={16} aria-hidden="true" />{label}
+                  </Link>)}
+                  <div className="my-1 border-t border-white/10" role="separator" />
+                  <button type="button" role="menuitem" tabIndex={-1} onClick={handleLogout} className={menuItem + ' text-red-200'}>
+                    <LogOut size={16} aria-hidden="true" />Sign Out
+                  </button>
                 </div>
               )}
             </div>
@@ -236,7 +246,7 @@ export default function Navbar() {
             onClick={() => { setDropdownOpen(false); setMobileMenuOpen((v) => !v); }}
             aria-label="Toggle navigation menu"
             aria-expanded={mobileMenuOpen}
-            className="md:hidden p-1.5 rounded-full text-neutral-300 hover:text-white hover:bg-white/10"
+            className="md:hidden shrink-0 p-1.5 rounded-full text-neutral-300 hover:text-white hover:bg-white/10"
           >
             {mobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
           </button>

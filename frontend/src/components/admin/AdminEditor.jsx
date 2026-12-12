@@ -3,7 +3,7 @@ import { Link, useBeforeUnload, useBlocker, useNavigate } from 'react-router-dom
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import AdminLayout from './AdminLayout';
 import { AdminButton, AdminConfirm } from './AdminUi';
-import { useAdminToasts } from './AdminToasts';
+import { useToasts } from '../Toasts';
 
 const DraftContext = createContext(null);
 
@@ -11,7 +11,7 @@ export function useAdminLeaveGuard(dirty, saving = false) {
   const leaving = useRef(false);
   const register = useContext(DraftContext);
   const navigate = useNavigate();
-  const { notify } = useAdminToasts();
+  const { notify } = useToasts();
   const block = useCallback(() => !leaving.current && (dirty || saving), [dirty, saving]);
   const blocker = useBlocker(block);
   useBeforeUnload(useCallback((event) => {

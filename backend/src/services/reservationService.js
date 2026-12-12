@@ -1,6 +1,7 @@
 'use strict';
 const db = require('../config/db');
 const ApiError = require('../utils/ApiError');
+const { requireActiveAccount } = require('./accountSessions');
 const { lockScreeningWrites, requireBookableScreening } = require('./screeningIntegrity');
 
 const MAX_SEATS = 6;
@@ -133,7 +134,7 @@ async function getReservation(reservationId, userId, conn = db) {
  * Creates a new reservation with the given seats.
  * Uses SELECT ... FOR UPDATE to prevent double-booking.
  */
-async function createReservation(userId, showtimeId, seatIds) {
+async function createReservation(userId, showtimeId, seatIds, sessionId) {
   if (!Array.isArray(seatIds) || seatIds.length === 0)
     throw new ApiError(400, 'At least one seat must be selected.');
   if (seatIds.length > MAX_SEATS)
@@ -143,6 +144,7 @@ async function createReservation(userId, showtimeId, seatIds) {
   try {
     await client.query('BEGIN');
     await lockScreeningWrites(client);
+    await requireActiveAccount(client, userId, sessionId, { lock: true });
 
     await expireOldReservations(client);
     const { hall_id: hallId } = await requireBookableScreening(client, showtimeId);
@@ -233,7 +235,7 @@ async function createReservation(userId, showtimeId, seatIds) {
 /**
  * Adds more seats to an existing active reservation (same showtime).
  */
-async function addSeatsToReservation(reservationId, userId, seatIds) {
+async function addSeatsToReservation(reservationId, userId, seatIds, sessionId) {
   if (!Array.isArray(seatIds) || seatIds.length === 0)
     throw new ApiError(400, 'At least one seat must be provided.');
 
@@ -241,6 +243,7 @@ async function addSeatsToReservation(reservationId, userId, seatIds) {
   try {
     await client.query('BEGIN');
     await lockScreeningWrites(client);
+    await requireActiveAccount(client, userId, sessionId, { lock: true });
 
     await expireOldReservations(client);
     // Validate reservation ownership and status
@@ -329,11 +332,12 @@ async function addSeatsToReservation(reservationId, userId, seatIds) {
  * Removes a single seat from a reservation.
  * If 0 seats remain, cancels the reservation.
  */
-async function removeSeatFromReservation(reservationId, userId, seatId) {
+async function removeSeatFromReservation(reservationId, userId, seatId, sessionId) {
   const client = await db.pool.connect();
   try {
     await client.query('BEGIN');
     await lockScreeningWrites(client);
+    await requireActiveAccount(client, userId, sessionId, { lock: true });
 
     const resRes = await client.query(
       `SELECT id, user_id, showtime_id, status FROM seat_reservations WHERE id = $1 FOR UPDATE`,
@@ -373,11 +377,12 @@ async function removeSeatFromReservation(reservationId, userId, seatId) {
 /**
  * Cancels an active reservation entirely.
  */
-async function cancelReservation(reservationId, userId) {
+async function cancelReservation(reservationId, userId, sessionId) {
   const client = await db.pool.connect();
   try {
     await client.query('BEGIN');
     await lockScreeningWrites(client);
+    await requireActiveAccount(client, userId, sessionId, { lock: true });
 
     const resRes = await client.query(
       `SELECT id, user_id, status FROM seat_reservations WHERE id = $1 FOR UPDATE`,

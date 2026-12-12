@@ -4,7 +4,8 @@ import { CalendarDays, ChevronLeft, ChevronRight, CircleX, Clock, Eye, List, Pen
 import AdminLayout from '../../components/admin/AdminLayout';
 import { AdminOperationHeading } from '../../components/admin/AdminEditor';
 import { AdminButton, AdminConfirm, AdminDialog, AdminKpiCard, AdminPagination, AdminSectionHeading, formatDatePkt, formatPkr, formatTimePkt } from '../../components/admin/AdminUi';
-import { useAdminToasts } from '../../components/admin/AdminToasts';
+import { useToasts } from '../../components/Toasts';
+import { isRequestUnavailable } from '../../services/api';
 import { AdminField, AdminMovieCell, AdminQueryState, AdminSearch, AdminSelect, AdminStatus, AdminTable, control, pktDate, shiftDate, useAdminFilters, useAdminQuery } from '../../components/admin/AdminWorkspace';
 import { cancelAdminShowtime, fetchAdminSchedulingOptions, fetchAdminShowtimes } from '../../services/adminService';
 import { formatOccupancy } from '../../utils/formatters';
@@ -37,7 +38,7 @@ function DayStrip({ active, select }) {
 export default function AdminShowtimesPage() {
   const { filters, search, setSearch, change, reset } = useAdminFilters(defaults);
   const [params] = useSearchParams();
-  const { notify } = useAdminToasts();
+  const { notify } = useToasts();
   const [view, setView] = useState('table');
   const [detail, setDetail] = useState(null);
   const [cancel, setCancel] = useState(null);
@@ -63,7 +64,10 @@ export default function AdminShowtimesPage() {
       setCancel(null);
       notify('Showtime cancelled. Temporary seat holds for this screening were released.');
       query.retry();
-    } catch (failure) { setCancelError(failure.message); }
+    } catch (failure) {
+      if (isRequestUnavailable(failure)) notify('Showtime cancellation could not be confirmed. Please try again.', { tone: 'error' });
+      else setCancelError(failure.message);
+    }
     finally { setCancelling(false); }
   }
 

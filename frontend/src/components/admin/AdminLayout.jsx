@@ -12,11 +12,13 @@ import {
   ExternalLink,
   LogOut,
   Menu,
+  User,
   X,
 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import BrandLogo from '../BrandLogo';
+import AccountAvatar from '../AccountAvatar';
 import { AdminConfirm } from './AdminUi';
 import '../../styles/admin.css';
 
@@ -32,13 +34,6 @@ const BUSINESS = [
   { label: 'Reports & Analytics', to: '/admin/reports', icon: BarChart3 },
 ];
 const groups = [['Operations', OPERATIONS], ['Business', BUSINESS]];
-
-function getInitials(name = '') {
-  const parts = String(name).trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'AD';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
 
 export default function AdminLayout({ children, pageTitle, heading, draft }) {
   const { user, logout } = useAuth();
@@ -213,9 +208,7 @@ export default function AdminLayout({ children, pageTitle, heading, draft }) {
                 aria-expanded={dropdownOpen}
                 className="admin-profile"
               >
-                <span className="admin-profile-avatar" aria-hidden="true">
-                  {getInitials(user?.fullName)}
-                </span>
+                <AccountAvatar user={user} className="admin-profile-avatar" />
                 <div className="hidden sm:flex flex-col items-start leading-tight">
                   <span className="text-xs font-semibold text-white">{user?.fullName || 'Admin'}</span>
                   <span className="text-[10px] text-zinc-400">Administrator</span>
@@ -236,6 +229,10 @@ export default function AdminLayout({ children, pageTitle, heading, draft }) {
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
                     View Customer Website
+                  </Link>
+                  <Link to="/account" onClick={() => setDropdownOpen(false)}
+                    className="flex items-center gap-2 px-4 py-2.5 text-sm text-zinc-300 hover:bg-white/[0.05] hover:text-white">
+                    <User className="w-3.5 h-3.5" aria-hidden="true" /> My Account
                   </Link>
                   <button
                     type="button"

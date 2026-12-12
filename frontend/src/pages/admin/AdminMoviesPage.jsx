@@ -4,7 +4,8 @@ import { CalendarDays, Clapperboard, Eye, Film, Pencil, Play, Plus, RotateCcw, S
 import AdminLayout from '../../components/admin/AdminLayout';
 import { AdminOperationHeading } from '../../components/admin/AdminEditor';
 import { AdminButton, AdminConfirm, AdminDialog, AdminKpiCard, formatDatePkt } from '../../components/admin/AdminUi';
-import { useAdminToasts } from '../../components/admin/AdminToasts';
+import { useToasts } from '../../components/Toasts';
+import { isRequestUnavailable } from '../../services/api';
 import { AdminPosterThumbnail, AdminQueryState, AdminSearch, AdminSelect, AdminStatus, AdminTable, useAdminFilters, useAdminQuery } from '../../components/admin/AdminWorkspace';
 import MovieImage from '../../components/MovieImage';
 import { deleteAdminMovie, fetchAdminGenres, fetchAdminMovies } from '../../services/adminService';
@@ -30,7 +31,7 @@ function MoviePreview({ movie, close }) {
 
 export default function AdminMoviesPage() {
   const [params] = useSearchParams();
-  const { notify } = useAdminToasts();
+  const { notify } = useToasts();
   const { filters, search, setSearch, change, reset } = useAdminFilters(defaults);
   const load = useCallback(() => fetchAdminMovies(filters), [filters]);
   const query = useAdminQuery(load);
@@ -50,7 +51,10 @@ export default function AdminMoviesPage() {
       notify(result.message, { tone: result.archived ? 'warning' : 'success' });
       if (movies.length === 1 && filters.page > 1) change({ page: filters.page - 1 });
       else query.retry();
-    } catch (error) { setRemoveError(error.message); }
+    } catch (error) {
+      if (isRequestUnavailable(error)) notify('Movie removal could not be confirmed. Please try again.', { tone: 'error' });
+      else setRemoveError(error.message);
+    }
     finally { setRemoving(false); }
   }
 

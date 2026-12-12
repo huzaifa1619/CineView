@@ -11,7 +11,9 @@ function errorHandler(err, req, res, next) {
   const isOperational = Boolean(err.isOperational);
 
   if (!isOperational && env.NODE_ENV !== 'test') {
-    console.error('Unhandled backend error:', err);
+    // Express body parsing errors can contain the raw request, including a password.
+    const diagnostic = Object.hasOwn(err, 'body') ? { type: err.type, statusCode } : err;
+    console.error('Unhandled backend error:', diagnostic);
   }
 
   const response = {

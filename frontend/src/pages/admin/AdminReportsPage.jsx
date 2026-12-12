@@ -4,7 +4,7 @@ import { Armchair, Banknote, ChartNoAxesColumnIncreasing, ChevronDown, Download,
 import AdminLayout from '../../components/admin/AdminLayout';
 import { AdminButton, AdminEmpty, AdminKpiCard, AdminNotice, AdminSectionHeading, formatDatePkt } from '../../components/admin/AdminUi';
 import { AdminOperationHeading } from '../../components/admin/AdminEditor';
-import { useAdminToasts } from '../../components/admin/AdminToasts';
+import { useToasts } from '../../components/Toasts';
 import { DonutChart, HallOccupancyBarChart, TrendAreaChart } from '../../components/admin/AdminCharts';
 import { AdminField, AdminMovieCell, AdminQueryState, AdminSelect, AdminTable, control, filtersPanel, pktDate, shiftDate, useAdminQuery } from '../../components/admin/AdminWorkspace';
 import { downloadAdminReport, fetchAdminCinemas, fetchAdminMovieOptions, fetchAdminReports } from '../../services/adminService';
@@ -49,7 +49,7 @@ function ExportReport({ disabled, exporting, onExport }) {
 }
 
 export default function AdminReportsPage() {
-  const { notify, clear } = useAdminToasts();
+  const { notify, clear } = useToasts();
   const [filters, setFilters] = useState(() => ({ ...dateRange(30), cinemaId: '', movieId: '' }));
   const [preset, setPreset] = useState('30');
   const [draft, setDraft] = useState(() => dateRange(30));

@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { MiniSparkline } from './AdminCharts';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { useObjectUrl } from '../../hooks/useObjectUrl';
-import { useAdminToasts } from './AdminToasts';
+import { useToasts } from '../Toasts';
 
 export function formatPkr(amount) {
   return `Rs. ${Number(amount || 0).toLocaleString('en-PK')}`;
@@ -150,7 +150,7 @@ export function AdminNotice({ children, error = false, onRetry }) {
 
 export function AdminDialog({ title, onClose, children, busy = false, compact = false }) {
   const dialog = useRef(null);
-  const { registerDialog } = useAdminToasts();
+  const { registerDialog } = useToasts();
   useScrollLock();
   useLayoutEffect(() => {
     const element = dialog.current;

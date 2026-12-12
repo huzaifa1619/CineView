@@ -1,6 +1,7 @@
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useState } from 'react';
-import { User, Mail, Lock, Loader2, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { User, Mail, Lock, Loader2, CheckCircle2 } from 'lucide-react';
+import { useToasts } from '../components/Toasts';
 import BrandLogo from '../components/BrandLogo';
 import InputField from '../components/InputField';
 import { useAuth } from '../hooks/useAuth';
@@ -14,6 +15,7 @@ const PASSWORD_RULES = [
 ];
 
 export default function SignupPage() {
+  const { notify, clear } = useToasts();
   const { login } = useAuth();
   const navigate  = useNavigate();
   const location  = useLocation();
@@ -22,7 +24,6 @@ export default function SignupPage() {
 
   const [form, setForm]       = useState({ fullName: '', email: '', password: '', confirmPassword: '' });
   const [errors, setErrors]   = useState({});
-  const [serverError, setServerError] = useState('');
   const [loading, setLoading] = useState(false);
   const [touched, setTouched] = useState({});
 
@@ -30,7 +31,7 @@ export default function SignupPage() {
     const { name, value } = e.target;
     setForm((f) => ({ ...f, [name]: value }));
     setErrors((e) => ({ ...e, [name]: '' }));
-    setServerError('');
+    clear('auth-submit');
   }
 
   function handleBlur(e) {
@@ -49,18 +50,20 @@ export default function SignupPage() {
 
   async function handleSubmit(e) {
     e.preventDefault();
+    if (loading) return;
     const errs = validate();
     if (Object.keys(errs).length) { setErrors(errs); setTouched({ fullName: true, email: true, password: true, confirmPassword: true }); return; }
 
     setLoading(true);
-    setServerError('');
+    clear('auth-submit');
     try {
       const data = await registerUser(form);
       login(data.user);
+      notify('Account created.');
       navigate(redirectTo, { replace: true });
     } catch (err) {
       if (err.errors) setErrors(err.errors);
-      else setServerError(err.message || 'Registration failed. Please try again.');
+      else notify(`Registration failed. ${err.message || 'Please try again.'}`, { tone: 'error', key: 'auth-submit', duration: 6000 });
     } finally {
       setLoading(false);
     }
@@ -112,13 +115,6 @@ export default function SignupPage() {
           <span style={{ color: '#E50914' }}>Account</span>
         </h1>
 
-        {serverError && (
-          <div className="w-full flex items-start gap-2.5 rounded-xl px-4 py-3 text-sm"
-            style={{ background: 'rgba(229,9,20,0.12)', border: '1px solid rgba(229,9,20,0.4)', color: '#FF2632' }}>
-            <AlertCircle size={16} className="mt-0.5 flex-shrink-0" />
-            {serverError}
-          </div>
-        )}
 
         <form onSubmit={handleSubmit} className="w-full flex flex-col gap-3.5" noValidate>
           <InputField
@@ -142,7 +138,7 @@ export default function SignupPage() {
             onChange={handleChange}
             onBlur={handleBlur}
             error={errors.email}
-            autoComplete="email"
+            autoComplete="username"
             disabled={loading}
           />
           <InputField

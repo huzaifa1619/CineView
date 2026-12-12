@@ -344,7 +344,7 @@ async function runTests() {
       await sleep(250);
     }
     const copiedShown = await pageA.evaluate(() =>
-      (document.body.textContent || '').includes('Booking reference copied!')
+      document.querySelector('.capsule-toast[data-tone=success] [role=status]')?.textContent.includes('Booking reference copied!')
     );
     results.push({
       test: 'M5-06 Copy booking reference button shows copied confirmation',

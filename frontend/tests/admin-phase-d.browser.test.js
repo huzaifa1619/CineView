@@ -101,7 +101,16 @@ async function byLabel(page, label, tag, scope = 'body') {
   return handle.asElement();
 }
 
-async function select(page, label, value, scope) { await (await byLabel(page, label, 'select', scope)).select(String(value)); }
+async function select(page, label, value, scope) {
+  const field = await byLabel(page, label, 'select', scope);
+  const target = String(value);
+  try {
+    await page.waitForFunction((element, option) => [...element.options].some(({ value }) => value === option), {}, field, target);
+    await field.select(target);
+  } finally {
+    await field.dispose();
+  }
+}
 
 async function fillElement(element, value) {
   await element.evaluate((input, next) => {
@@ -736,7 +745,10 @@ async function run() {
   await discardShowtime();
 
   await select(adminPage, 'Cinema', otherCinema.id);
-  assert.deepEqual(await (await byLabel(adminPage, 'Hall', 'select')).evaluate((item) => [...item.options].map((option) => option.value)), ['', String(otherHall.id)]);
+  const hallFilter = await byLabel(adminPage, 'Hall', 'select');
+  await adminPage.waitForFunction((field, expected) => field.options.length === 2 && field.options[0].value === '' &&
+    field.options[1].value === expected, {}, hallFilter, String(otherHall.id));
+  await hallFilter.dispose();
   await select(adminPage, 'Cinema', cinema.id);
   await select(adminPage, 'Hall', hall.id);
   await select(adminPage, 'Movie', movie.id);
@@ -980,6 +992,8 @@ async function run() {
   await verifyResponsiveAdmin(adminPage, paths, customer);
 
   stage = 'Customer cancellation and updated admin records';
+  assert.equal((await api(customerPage, '/api/auth/me')).status, 401);
+  await signIn(customerPage, customer, '/');
   const { booking: cancellationBooking } = await simulatePayment({
     userId: customer.id, reservationId: cancellationHold.reservationId, paymentMethod: 'jazzcash', idempotencyKey: randomUUID(),
     paymentDetails: { mobileNumber: '03000000001', verificationCode: '123456' },

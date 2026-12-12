@@ -3,7 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { CalendarDays, Clapperboard, Layers, List, Ticket } from 'lucide-react';
 import { AdminEditPanel, AdminEditor, useAdminLeaveGuard } from '../../components/admin/AdminEditor';
 import { AdminFormActions, AdminNotice, formatDatePkt, formatPkr, formatTimePkt } from '../../components/admin/AdminUi';
-import { useAdminToasts } from '../../components/admin/AdminToasts';
+import { useToasts } from '../../components/Toasts';
 import { AdminField, AdminQueryState, AdminSelect, AdminStatus, control, pktDate, useAdminQuery } from '../../components/admin/AdminWorkspace';
 import { createAdminShowtime, fetchAdminSchedulingOptions, fetchAdminShowtime, updateAdminShowtime } from '../../services/adminService';
 
@@ -27,7 +27,7 @@ function ShowtimeForm({ initial, lookups, date }) {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const navigate = useNavigate();
-  const { notify, clear } = useAdminToasts();
+  const { notify, clear } = useToasts();
   const errorKey = `showtime-save-${initial?.id ?? 'new'}`;
   const guard = useAdminLeaveGuard(dirty, saving);
   const update = (values) => { setDirty(true); setForm((current) => ({ ...current, ...values })); };
@@ -64,7 +64,7 @@ function ShowtimeForm({ initial, lookups, date }) {
     } catch (failure) {
       const message = failure.message || 'Could not save this showtime.';
       if (failure.status === 400) setError(message);
-      else notify(message, { tone: 'error', key: errorKey });
+      else notify(message, { tone: 'error', key: errorKey, duration: failure.status === 409 ? null : undefined });
     }
     finally { setSaving(false); }
   }

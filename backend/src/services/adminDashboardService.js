@@ -67,13 +67,13 @@ async function readDashboard(conn, { range = '30d' } = {}) {
   // 4. Users KPIs
   const usersRes = await conn.query(
     `SELECT
-       COUNT(*) FILTER (WHERE role = 'user')::int AS total_customers,
-       COUNT(*) FILTER (WHERE role = 'user' AND is_active = TRUE)::int AS active_customers,
+       COUNT(*) FILTER (WHERE role = 'user' AND deleted_at IS NULL)::int AS total_customers,
+       COUNT(*) FILTER (WHERE role = 'user' AND deleted_at IS NULL AND is_active = TRUE)::int AS active_customers,
        COUNT(*) FILTER (
-         WHERE role = 'user' AND created_at >= ${periodStart}
+         WHERE role = 'user' AND deleted_at IS NULL AND created_at >= ${periodStart}
        )::int AS period_new_users,
        COUNT(*) FILTER (
-         WHERE role = 'user'
+         WHERE role = 'user' AND deleted_at IS NULL
            AND created_at >= ${previousStart}
            AND created_at < ${periodStart}
        )::int AS previous_new_users
@@ -221,7 +221,7 @@ async function readDashboard(conn, { range = '30d' } = {}) {
        b.booking_status AS "bookingStatus",
        b.created_at AS "createdAt",
        u.full_name AS "customerName",
-       u.email AS "customerEmail",
+       CASE WHEN u.deleted_at IS NULL THEN u.email END AS "customerEmail",
        m.title AS "movieTitle",
        m.poster_path AS "posterPath",
        b.cinema_name AS "cinemaName",

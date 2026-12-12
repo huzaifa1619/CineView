@@ -251,7 +251,8 @@ async function updateUserStatus(req, res, next) {
     const user = await adminUserService.updateUserStatus(
       requirePositiveInteger(req.params.id, 'ID'),
       req.body,
-      req.user.id
+      req.user.id,
+      req.sessionId
     );
     return res.status(200).json({
       success: true,

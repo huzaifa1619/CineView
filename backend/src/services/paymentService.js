@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const db = require('../config/db');
 const ApiError = require('../utils/ApiError');
 const { cancellationFields, cancellationInfo } = require('./bookingCancellationService');
+const { requireActiveAccount } = require('./accountSessions');
 const { lockScreeningWrites, requireBookableScreening } = require('./screeningIntegrity');
 const reservationService = require('./reservationService');
 
@@ -223,7 +224,7 @@ async function getBookingByReference(bookingReference, userId, conn = db) {
  * Atomically simulates payment and converts an active reservation into a confirmed booking.
  * Enforces idempotency, reservation expiry, ownership, DB price calculation, and row locking.
  */
-async function simulatePayment({ userId, reservationId, paymentMethod, idempotencyKey, paymentDetails }) {
+async function simulatePayment({ userId, reservationId, paymentMethod, idempotencyKey, paymentDetails, sessionId }) {
   const cleanKey = String(idempotencyKey || '').trim();
   if (!cleanKey || cleanKey.length > 128) {
     throw new ApiError(400, 'A valid idempotencyKey is required.');
@@ -239,6 +240,7 @@ async function simulatePayment({ userId, reservationId, paymentMethod, idempoten
   try {
     await client.query('BEGIN');
     await lockScreeningWrites(client);
+    await requireActiveAccount(client, userId, sessionId, { lock: true });
 
     // Recheck idempotency after acquiring the shared write lock.
     const existingPayRes = await client.query(

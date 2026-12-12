@@ -31,7 +31,7 @@ function runBrowserTest(file, env) {
     child.on('error', reject);
     child.on('close', (code) => {
       for (const line of output.split(/\r?\n/)) {
-        if (/(?:Total:|^(?:FAIL|PASS) - |TimeoutError|ProtocolError|Failed to launch)/.test(line)) {
+        if (/(?:Total:|^(?:FAIL|PASS) - |TimeoutError|ProtocolError|Failed to launch|Error:|ERR_ASSERTION|browser test error)/.test(line)) {
           console.log(line.replace(/\/verify-ticket\/[A-Za-z0-9_-]+/g, '/verify-ticket/[redacted]'));
         }
       }

@@ -384,7 +384,7 @@ try {
   const removedLogo = await result(page, '/api/admin/movies/' + movieId, 'PUT', 'Save Changes');
   assert.equal(removedLogo.status, 200);
   assert.equal(removedLogo.data.movie.titleLogoPath, null);
-  await contains(page, '.admin-toast [role="status"]', 'Movie updated.');
+  await contains(page, '.capsule-toast [role="status"]', 'Movie updated.');
   assert.equal((await pool.query('SELECT title_logo_path FROM movies WHERE id = $1', [movieId])).rows[0].title_logo_path, null);
   const noLogoClient = await browser.newPage();
   await checkPublicLogo(noLogoClient, edited.data.movie.title, null);
@@ -550,19 +550,19 @@ try {
   const updated = await result(page, '/api/admin/showtimes/' + showtimeId, 'PUT', 'Save Changes');
   assert.equal(updated.status, 200, JSON.stringify(updated.data));
   assert.equal(updated.data.showtime.startTime, new Date(date + 'T20:00:00+05:00').toISOString());
-  await contains(page, '.admin-toast [role="status"]', 'Showtime updated.');
-  await contains(page, '.admin-toast [role="alert"]', 'Schedule conflict');
-  const stack = await page.$$eval('.admin-toast', (toasts) => toasts.map((toast) => {
+  await contains(page, '.capsule-toast [role="status"]', 'Showtime updated.');
+  await contains(page, '.capsule-toast [role="alert"]', 'Schedule conflict');
+  const stack = await page.$$eval('.capsule-toast', (toasts) => toasts.map((toast) => {
     const { top, bottom } = toast.getBoundingClientRect();
     return { top, bottom, tone: toast.dataset.tone };
   }));
   assert.deepEqual(stack.map(({ tone }) => tone), ['error', 'success']);
   assert.ok(stack[1].top >= stack[0].bottom);
   await photo(page, 'admin-toasts', false);
-  await page.waitForSelector('.admin-toast[data-tone="success"]', { hidden: true, timeout: 5500 });
-  await contains(page, '.admin-toast [role="alert"]', 'Schedule conflict');
-  await page.click('.admin-toast[data-tone="error"] [aria-label="Dismiss notification"]');
-  await page.waitForSelector('.admin-toast', { hidden: true });
+  await page.waitForSelector('.capsule-toast[data-tone="success"]', { hidden: true, timeout: 5500 });
+  await contains(page, '.capsule-toast [role="alert"]', 'Schedule conflict');
+  await page.click('.capsule-toast[data-tone="error"] [aria-label="Dismiss notification"]');
+  await page.waitForSelector('.capsule-toast', { hidden: true });
 
   const selectedSeat = changed.data.seats.find(({ rowLabel, seatNumber }) => rowLabel === 'A' && seatNumber === 1);
   const hold = await createReservation(customer.id, showtimeId, [selectedSeat.id]);
@@ -627,7 +627,7 @@ try {
   await page.locator('nav[aria-label="Admin navigation"] a[href="/admin/movies"]').click();
   await page.locator(`[aria-label="Archive or delete ${originalTitle} Edited"]`).click();
   await clickText(page, 'dialog[open] button', 'Confirm');
-  await contains(page, '.admin-toast[data-tone="warning"]', 'safely archived');
+  await contains(page, '.capsule-toast[data-tone="warning"]', 'safely archived');
   assert.equal((await api(page, '/api/admin/movies/' + movieId)).data.movie.status, 'inactive');
   assert.equal((await api(page, '/api/admin/bookings/' + paid.booking.bookingReference)).status, 200);
   assert.deepEqual(errors, []);

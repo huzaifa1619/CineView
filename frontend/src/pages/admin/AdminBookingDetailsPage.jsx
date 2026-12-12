@@ -4,7 +4,7 @@ import { ArrowLeft, CreditCard, Download, MapPin, QrCode, Ticket, UserRound } fr
 import AdminLayout from '../../components/admin/AdminLayout';
 import { AdminBreadcrumb, AdminEditPanel, AdminOperationHeading } from '../../components/admin/AdminEditor';
 import { AdminButton, formatDatePkt, formatPkr, formatTimePkt } from '../../components/admin/AdminUi';
-import { useAdminToasts } from '../../components/admin/AdminToasts';
+import { useToasts } from '../../components/Toasts';
 import { AdminAvatar, AdminMovieCell, AdminQueryState, AdminStatus, useAdminQuery } from '../../components/admin/AdminWorkspace';
 import { fetchAdminBookingDetail } from '../../services/adminService';
 import { downloadTicketPdf, fetchDigitalTicket } from '../../services/ticketService';
@@ -16,7 +16,7 @@ export default function AdminBookingDetailsPage() {
   const { reference } = useParams();
   const { state } = useLocation();
   const navigate = useNavigate();
-  const { notify, clear } = useAdminToasts();
+  const { notify, clear } = useToasts();
   const [busy, setBusy] = useState('');
   const query = useAdminQuery(useCallback(() => fetchAdminBookingDetail(reference), [reference]));
   const booking = query.data?.booking;
@@ -70,7 +70,7 @@ export default function AdminBookingDetailsPage() {
         <AdminEditPanel title="Customer" icon={UserRound}>
           <div className="flex items-center gap-3"><AdminAvatar name={booking.customerName} />
             <div className="min-w-0"><strong className="break-words">{booking.customerName}</strong>
-              <p className="break-all text-sm text-zinc-300">{booking.customerEmail}</p></div>
+              <p className="break-all text-sm text-zinc-300">{booking.customerEmail ?? '—'}</p></div>
           </div>
           <p className="mt-3 text-xs text-zinc-400">Booked {dateTime(booking.createdAt)}</p>
         </AdminEditPanel>

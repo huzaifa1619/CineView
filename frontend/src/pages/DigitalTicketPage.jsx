@@ -4,7 +4,6 @@ import {
   Armchair,
   ArrowLeft,
   Calendar,
-  Check,
   CheckCircle2,
   Clock,
   CreditCard,
@@ -16,6 +15,7 @@ import {
   Ticket,
   User,
 } from 'lucide-react';
+import { useToasts } from '../components/Toasts';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import MovieImage from '../components/MovieImage';
@@ -34,12 +34,12 @@ function formatHallDisplay(showtime) {
 }
 
 export default function DigitalTicketPage() {
+  const { notify } = useToasts();
   const { bookingReference } = useParams();
   const [ticket, setTicket] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [downloading, setDownloading] = useState(false);
-  const [shareNote, setShareNote] = useState('');
 
   const loadTicket = useCallback(async () => {
     setLoading(true);
@@ -63,9 +63,9 @@ export default function DigitalTicketPage() {
     setDownloading(true);
     try {
       await downloadTicketPdf(ticket.bookingReference);
+      notify('Ticket PDF downloaded.');
     } catch (err) {
-      setShareNote(err.message || 'Could not download PDF.');
-      setTimeout(() => setShareNote(''), 3000);
+      notify(`Ticket download failed. ${err.message}`, { tone: 'error', duration: 6500 });
     } finally {
       setDownloading(false);
     }
@@ -96,11 +96,9 @@ export default function DigitalTicketPage() {
 
     try {
       await navigator.clipboard.writeText(shareText);
-      setShareNote('Ticket summary copied to clipboard!');
-      setTimeout(() => setShareNote(''), 2500);
+      notify('Ticket summary copied to clipboard!');
     } catch {
-      setShareNote('Sharing is unavailable on this browser.');
-      setTimeout(() => setShareNote(''), 2500);
+      notify('Sharing is unavailable on this browser.', { tone: 'warning', duration: 6000 });
     }
   };
 
@@ -376,12 +374,6 @@ export default function DigitalTicketPage() {
                   </Link>
                 </div>
 
-                {shareNote && (
-                  <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
-                    <Check size={14} />
-                    {shareNote}
-                  </p>
-                )}
               </div>
             </div>
           )}

@@ -5,7 +5,8 @@ import AdminLayout from '../../components/admin/AdminLayout';
 import AdminFilterToolbar from '../../components/admin/AdminFilterToolbar';
 import { AdminButton, AdminConfirm, AdminDialog, AdminKpiCard, formatDatePkt, formatPkr } from '../../components/admin/AdminUi';
 import { AdminOperationHeading } from '../../components/admin/AdminEditor';
-import { useAdminToasts } from '../../components/admin/AdminToasts';
+import { useToasts } from '../../components/Toasts';
+import { isRequestUnavailable } from '../../services/api';
 import { AdminAvatar, AdminEmail, AdminQueryState, AdminSelect, AdminStatus, AdminTable, useAdminFilters, useAdminQuery } from '../../components/admin/AdminWorkspace';
 import { downloadAdminUsersCsv, fetchAdminUserDetail, fetchAdminUsers, updateAdminUserStatus } from '../../services/adminService';
 import { useAuth } from '../../hooks/useAuth';
@@ -21,7 +22,7 @@ function UserDetails({ id, onClose }) {
     {!query.loading && user && <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-white/10 p-3"><AdminAvatar name={user.fullName} />
         <div className="min-w-0 flex-1"><h3 className="font-semibold">{user.fullName}</h3><p className="break-all text-sm text-zinc-400">{user.email}</p></div>
-        <AdminStatus status={user.isActive ? 'active' : 'inactive'} />
+        <AdminStatus status={user.isDeleted ? 'deleted' : user.isActive ? 'active' : 'inactive'} />
       </div>
       <dl className="grid gap-3 text-sm sm:grid-cols-3">
         <div><dt className="text-zinc-400">Role</dt><dd>{roleName(user.role)}</dd></div>
@@ -46,7 +47,7 @@ function UserDetails({ id, onClose }) {
 
 export default function AdminUsersPage() {
   const { user } = useAuth();
-  const { notify, clear } = useAdminToasts();
+  const { notify, clear } = useToasts();
   const { filters, search, setSearch, change, reset } = useAdminFilters(initial);
   const [detail, setDetail] = useState(null);
   const [target, setTarget] = useState(null);
@@ -67,7 +68,8 @@ export default function AdminUsersPage() {
       setTarget(null);
       query.retry();
     } catch (failure) {
-      setActionError(failure.message);
+      if (isRequestUnavailable(failure)) notify('The account status change could not be confirmed. Please try again.', { tone: 'error' });
+      else setActionError(failure.message);
     } finally {
       setBusy(false);
     }
@@ -104,14 +106,14 @@ export default function AdminUsersPage() {
       quickFilters={<div role="group" aria-label="Quick account filters" className="admin-business-quick-filters">
         {[
           ['All accounts', 'all', 'all'], ['Active', 'all', 'active'],
-          ['Inactive', 'all', 'inactive'], ['Administrators', 'admin', 'all'],
+          ['Inactive', 'all', 'inactive'], ['Deleted', 'all', 'deleted'], ['Administrators', 'admin', 'all'],
         ].map(([label, role, status]) => <AdminButton key={label} aria-pressed={filters.role === role && filters.status === status}
           onClick={() => change({ role, status })}>{label}</AdminButton>)}
       </div>}
       onApply={change} onClear={() => reset()}>
       {(draft, edit) => <>
           <AdminSelect label="Role" value={draft.role} onChange={(role) => edit({ role })} options={[[ 'all', 'All roles'], ['user', 'Customer'], ['admin', 'Administrator']]} />
-          <AdminSelect label="Status" value={draft.status} onChange={(status) => edit({ status })} options={[[ 'all', 'All statuses'], ['active', 'Active'], ['inactive', 'Inactive']]} />
+          <AdminSelect label="Status" value={draft.status} onChange={(status) => edit({ status })} options={[[ 'all', 'All statuses'], ['active', 'Active'], ['inactive', 'Inactive'], ['deleted', 'Deleted']]} />
           <AdminSelect label="Joined" value={draft.joinedRange} onChange={(joinedRange) => edit({ joinedRange })} options={[[ 'all', 'Any registration date'], ['7d', 'Last 7 days'], ['30d', 'Last 30 days'], ['90d', 'Last 90 days']]} />
       </>}
     </AdminFilterToolbar>
@@ -120,9 +122,9 @@ export default function AdminUsersPage() {
       ['User', (row) => <div className="admin-table-person flex items-center gap-2"><AdminAvatar name={row.fullName} /><span className="admin-table-title font-semibold text-white" title={row.fullName}>{row.fullName}</span></div>],
       ['Email', (row) => <AdminEmail value={row.email} />], ['Role', (row) => <AdminStatus status={row.role} label={roleName(row.role)} />, '7.25rem'],
       ['Registered (PKT)', (row) => formatDatePkt(row.createdAt), '6rem'], ['Confirmed bookings', (row) => row.totalBookings, '6rem'],
-      ['Status', (row) => <AdminStatus status={row.isActive ? 'active' : 'inactive'} />, '5.5rem'], ['Actions', (row) => <div className="flex items-center gap-1">
+      ['Status', (row) => <AdminStatus status={row.isDeleted ? 'deleted' : row.isActive ? 'active' : 'inactive'} />, '5.5rem'], ['Actions', (row) => <div className="flex items-center gap-1">
         <AdminButton icon={Eye} className="admin-action" title="View account details" aria-label={`View ${row.fullName}`} onClick={() => setDetail(row.id)} />
-        {Number(row.id) === Number(user?.id) ? <span className="text-xs text-zinc-400">Your account</span> : <AdminButton icon={Power} className="admin-action"
+        {row.isDeleted ? null : Number(row.id) === Number(user?.id) ? <span className="text-xs text-zinc-400">Your account</span> : <AdminButton icon={Power} className="admin-action"
           aria-label={`${row.isActive ? 'Deactivate' : 'Activate'} ${row.fullName}`} onClick={() => { setActionError(''); setTarget(row); }}>{row.isActive ? 'Deactivate' : 'Activate'}</AdminButton>}
       </div>, '10.75rem'],
     ]} />}

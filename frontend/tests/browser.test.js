@@ -169,7 +169,7 @@ async function runTests() {
     await profileBtn.asElement().click();
     await sleep(200);
     const logoutBtn = await page.evaluateHandle(() =>
-      [...document.querySelectorAll('button[role="menuitem"]')].find((e) => e.textContent.includes('Logout'))
+      [...document.querySelectorAll('button[role="menuitem"]')].find((e) => e.textContent.includes('Sign Out'))
     );
     await logoutBtn.asElement().click();
     await sleep(700);

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Check, ChevronDown, Clapperboard, LocateFixed, MapPin, Search, X } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { fetchCinemas } from '../services/showtimeService';
@@ -96,7 +96,7 @@ function CinemaImage({ cinema }) {
   </div>;
 }
 
-export default function NearbyCinemas({ onOpen }) {
+export default function NearbyCinemas({ onOpen, openHandle }) {
   const { pathname, search } = useLocation();
   const { preferredId, discardUnavailableGuestPreference } = usePreferredCinema();
   const id = useId();
@@ -191,13 +191,18 @@ export default function NearbyCinemas({ onOpen }) {
     }
   }
 
+  function openPopup() {
+    if (open) return;
+    onOpen();
+    setOpen(true);
+    if (catalog === null && !loadError) loadCinemas();
+  }
+
+  useImperativeHandle(openHandle, () => ({ open: openPopup }));
+
   function toggle() {
     if (open) close();
-    else {
-      onOpen();
-      setOpen(true);
-      if (catalog === null && !loadError) loadCinemas();
-    }
+    else openPopup();
   }
 
   function locate() {

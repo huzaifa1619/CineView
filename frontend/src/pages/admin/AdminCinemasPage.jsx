@@ -4,7 +4,8 @@ import { Armchair, Building2, MapPin, Monitor, Pencil, Phone, Plus, RotateCcw, T
 import AdminLayout from '../../components/admin/AdminLayout';
 import { AdminOperationHeading } from '../../components/admin/AdminEditor';
 import { AdminButton, AdminConfirm, AdminKpiCard, AdminSectionHeading } from '../../components/admin/AdminUi';
-import { useAdminToasts } from '../../components/admin/AdminToasts';
+import { useToasts } from '../../components/Toasts';
+import { isRequestUnavailable } from '../../services/api';
 import { AdminQueryState, AdminSearch, AdminSelect, AdminStatus, AdminTable, useAdminQuery } from '../../components/admin/AdminWorkspace';
 import { deleteAdminCinema, fetchAdminCinemas } from '../../services/adminService';
 import { getFacilityIcon } from '../../utils/cinemaFacilities';
@@ -21,7 +22,7 @@ function CinemaThumbnail({ cinema }) {
 
 export default function AdminCinemasPage() {
   const [params] = useSearchParams();
-  const { notify } = useAdminToasts();
+  const { notify } = useToasts();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const [city, setCity] = useState('');
@@ -47,7 +48,10 @@ export default function AdminCinemasPage() {
       notify(result.message, { tone: result.deactivated ? 'warning' : 'success' });
       setRemoval(null);
       query.retry();
-    } catch (failure) { setRemoveError(failure.message); }
+    } catch (failure) {
+      if (isRequestUnavailable(failure)) notify('Cinema removal could not be confirmed. Please try again.', { tone: 'error' });
+      else setRemoveError(failure.message);
+    }
     finally { setRemoving(false); }
   }
 

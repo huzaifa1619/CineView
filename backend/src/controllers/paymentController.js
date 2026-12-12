@@ -20,6 +20,7 @@ async function simulatePayment(req, res, next) {
     const { reservationId, paymentMethod, idempotencyKey, paymentDetails } = req.body || {};
     const result = await paymentService.simulatePayment({
       userId: req.user.id,
+      sessionId: req.sessionId,
       reservationId: parseInt(reservationId, 10),
       paymentMethod,
       idempotencyKey,
@@ -48,7 +49,7 @@ async function simulatePayment(req, res, next) {
 
 async function cancelBooking(req, res, next) {
   try {
-    const cancellation = await bookingCancellationService.cancelBooking(req.params.bookingReference, req.user.id);
+    const cancellation = await bookingCancellationService.cancelBooking(req.params.bookingReference, req.user.id, req.sessionId);
     return res.json({ success: true, ...cancellation });
   } catch (err) {
     return next(err);

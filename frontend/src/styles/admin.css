@@ -164,6 +164,7 @@
 .admin-business-quick-filters .admin-button { padding-inline: .55rem; font-size: .75rem; }
 .admin-business-quick-filters .admin-button[aria-pressed='true'] { border-color: #a74659; background: #53202c; }
 .admin-report-export { position: relative; z-index: 5; }
+.admin-report-export[open] { z-index: 95; }
 .admin-report-export summary { list-style: none; cursor: pointer; }
 .admin-report-export summary::-webkit-details-marker { display: none; }
 .admin-report-export summary[aria-disabled='true'] { opacity: .5; cursor: default; }
@@ -248,55 +249,6 @@
 .admin-dialog::backdrop { position: fixed; inset: 0; background: #000b; }
 
 .admin-data-table tbody tr:hover { background-color: #ffffff05; }
-
-.admin-toast-viewport {
-  position: fixed;
-  z-index: 90;
-  inset: 1rem 1rem auto auto;
-  width: min(25rem, calc(100vw - 2rem));
-  max-height: calc(100dvh - 2rem);
-  overflow: auto;
-  overscroll-behavior: contain;
-  pointer-events: none;
-  padding: .25rem;
-  font-size: .875rem;
-}
-.admin-toast-viewport ul { display: grid; gap: .65rem; }
-.admin-toast {
-  --toast-accent: #78e2ae;
-  position: relative;
-  display: flex;
-  align-items: flex-start;
-  gap: .7rem;
-  padding: .85rem .8rem .85rem .9rem;
-  border: 1px solid #51404a;
-  border-inline-start: 3px solid var(--toast-accent);
-  border-radius: .85rem;
-  background: #201a20f2;
-  backdrop-filter: blur(12px);
-  color: #f8edf0;
-  box-shadow: 0 8px 23px #0007;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  pointer-events: auto;
-  animation: admin-toast-enter .18s ease-out both;
-}
-.admin-toast[data-tone='error'] { --toast-accent: #ff8092; }
-.admin-toast[data-tone='warning'] { --toast-accent: #ffd184; }
-.admin-toast[data-closing] { animation: admin-toast-exit .16s ease-in both; }
-.admin-toast > svg { color: var(--toast-accent); flex: none; }
-.admin-toast-close { display: grid; place-items: center; flex: none; width: 1.5rem; height: 1.5rem; border-radius: .35rem; }
-.admin-toast-close:hover { background: #ffffff16; }
-.admin-toast-retry { margin-block-start: .35rem; color: var(--toast-accent); text-decoration: underline; }
-.admin-toast button:focus-visible { outline: 2px solid var(--toast-accent); outline-offset: 1px; }
-.admin-toast-progress { position: absolute; inset: auto 0 0; height: 2px; background: var(--toast-accent); opacity: .55; transform-origin: left; animation: admin-toast-progress 4s linear both; }
-@keyframes admin-toast-enter { from { opacity: 0; transform: translateX(.65rem); } }
-@keyframes admin-toast-exit { to { opacity: 0; transform: translateX(.65rem); } }
-@keyframes admin-toast-progress { to { transform: scaleX(0); } }
-@media (prefers-reduced-motion: reduce) {
-  .admin-toast, .admin-toast[data-closing] { animation: none; }
-  .admin-toast-progress { display: none; }
-}
 
 @media (min-width: 1024px) {
   .admin-sidebar { position: sticky; top: 0; align-self: start; height: 100dvh; }

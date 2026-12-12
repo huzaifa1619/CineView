@@ -1,10 +1,13 @@
 import { createContext, useState, useEffect, useCallback, useRef } from 'react';
 import { fetchCurrentUser, logoutUser } from '../services/authService';
+import { useToasts } from '../components/Toasts';
 
 export const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
+  const { notify, reset } = useToasts();
   const [session, setSession] = useState({ user: null, loading: true });
+  const [profile, setProfile] = useState(null);
   const currentSession = useRef(session);
   const authChannel = useRef(null);
   const isCurrentSession = useCallback((candidate) => currentSession.current === candidate, []);
@@ -12,6 +15,7 @@ export function AuthProvider({ children }) {
     const next = { user, loading };
     currentSession.current = next;
     setSession(next);
+    setProfile(null);
   }, []);
 
   // Verify session on first load
@@ -28,8 +32,14 @@ export function AuthProvider({ children }) {
     const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('cineview:auth') : null;
     authChannel.current = channel;
     if (channel) channel.onmessage = ({ data }) => {
-      if (data === 'logout') changeSession(null);
-      if (data === 'refresh') verifySession();
+      if (data === 'logout') {
+        reset();
+        changeSession(null);
+      }
+      if (data === 'refresh') {
+        reset();
+        verifySession();
+      }
     };
     verifySession();
     return () => {
@@ -37,26 +47,43 @@ export function AuthProvider({ children }) {
       channel?.close();
       authChannel.current = null;
     };
-  }, [changeSession, isCurrentSession]);
+  }, [changeSession, isCurrentSession, reset]);
 
   const login = useCallback((user) => {
+    reset();
     changeSession(user);
     authChannel.current?.postMessage('refresh');
-  }, [changeSession]);
+  }, [changeSession, reset]);
 
   const logout = useCallback(async () => {
+    reset();
     changeSession(null);
     authChannel.current?.postMessage('logout');
     try {
       await logoutUser();
       authChannel.current?.postMessage('refresh');
+      notify('Signed out.', { tone: 'info' });
     } catch {
-      // The local session has already been cleared.
+      notify('Sign-out could not be confirmed. Try again when the connection is available.', { tone: 'warning' });
     }
-  }, [changeSession]);
+  }, [changeSession, notify, reset]);
+
+  const updateProfile = useCallback((user, expectedSession) => {
+    if (!isCurrentSession(expectedSession) || user.id !== expectedSession.user?.id) return false;
+    setProfile({ session: expectedSession, user });
+    authChannel.current?.postMessage('refresh');
+    return true;
+  }, [isCurrentSession]);
+
+  const endSession = useCallback((expectedSession) => {
+    if (!isCurrentSession(expectedSession)) return;
+    reset();
+    changeSession(null);
+    authChannel.current?.postMessage('logout');
+  }, [changeSession, isCurrentSession, reset]);
 
   return (
-    <AuthContext.Provider value={{ ...session, session, isCurrentSession, login, logout }}>
+    <AuthContext.Provider value={{ ...session, user: profile?.session === session ? profile.user : session.user, session, isCurrentSession, login, logout, updateProfile, endSession }}>
       {children}
     </AuthContext.Provider>
   );

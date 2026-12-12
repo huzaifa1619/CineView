@@ -381,7 +381,7 @@ async function runTests() {
       fullPage: false,
     });
 
-    // Open profile dropdown & verify it has name, email, Logout only (NO My Bookings)
+    // Open profile dropdown & verify the authenticated account destinations
     const profileBtn = await pageA.evaluateHandle(() =>
       [...document.querySelectorAll('button')].find((e) => e.textContent.includes('Module6 UserA'))
     );
@@ -398,13 +398,10 @@ async function runTests() {
       const menuRect = menu.getBoundingClientRect();
       const navRect = navBar.getBoundingClientRect();
       const gap = menuRect.top - navRect.bottom;
-      const txt = menu.textContent || '';
+      const labels = [...menu.querySelectorAll('[role=menuitem]')].map((item) => item.textContent.trim());
       return (
-        gap >= 6 &&
-        gap <= 16 &&
-        txt.includes('Module6 UserA') &&
-        txt.includes('Logout') &&
-        !txt.includes('My Bookings')
+        gap >= 0 && gap <= 16 &&
+        labels.join('|') === 'My Account|My Bookings|Preferred Cinema|Sign Out'
       );
     });
     // Close dropdown

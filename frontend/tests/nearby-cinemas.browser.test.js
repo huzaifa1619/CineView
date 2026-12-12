@@ -328,10 +328,12 @@ try {
   const mobile = await setup({ role: 'user', viewport: { width: 375, height: 720, isMobile: true, hasTouch: true } });
   await mobile.page.click(trigger);
   await mobile.page.waitForSelector(`${panel} article`);
-  assert.ok(await mobile.page.$eval(panel, (node) => {
-    const box = node.getBoundingClientRect();
-    return box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight;
-  }));
+  const popupBounds = await mobile.page.$eval(panel, (node) => {
+    const { left, right, bottom } = node.getBoundingClientRect();
+    return { left, right, bottom, width: innerWidth, height: innerHeight };
+  });
+  assert.ok(popupBounds.left >= 0 && popupBounds.right <= popupBounds.width &&
+    popupBounds.bottom <= popupBounds.height, JSON.stringify(popupBounds));
   await mobile.page.click('button[aria-label="Toggle navigation menu"]');
   await mobile.page.waitForSelector(panel, { hidden: true });
   assert.equal(await mobile.page.$eval('button[aria-label="Toggle navigation menu"]', (node) => node.getAttribute('aria-expanded')), 'true');

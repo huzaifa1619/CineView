@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Lock } from 'lucide-react';
 
 export default function ReservationCountdown({
@@ -7,8 +7,9 @@ export default function ReservationCountdown({
   label = 'Seat Hold Expires In',
   subtitle = '',
 }) {
+  const notifiedExpiry = useRef(null);
   const [secondsLeft, setSecondsLeft] = useState(() => {
-    const diff = Math.floor((new Date(expiresAt) - Date.now()) / 1000);
+    const diff = Math.ceil((new Date(expiresAt) - Date.now()) / 1000);
     return Math.max(0, diff);
   });
 
@@ -16,10 +17,13 @@ export default function ReservationCountdown({
     if (!expiresAt) return;
 
     const tick = () => {
-      const diff = Math.floor((new Date(expiresAt) - Date.now()) / 1000);
+      const diff = Math.ceil((new Date(expiresAt) - Date.now()) / 1000);
       const remaining = Math.max(0, diff);
       setSecondsLeft(remaining);
-      if (remaining === 0 && onExpired) onExpired();
+      if (remaining === 0 && onExpired && notifiedExpiry.current !== expiresAt) {
+        notifiedExpiry.current = expiresAt;
+        onExpired();
+      }
     };
 
     tick();

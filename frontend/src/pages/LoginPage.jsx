@@ -1,6 +1,7 @@
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useState } from 'react';
-import { Mail, Lock, Loader2, AlertCircle } from 'lucide-react';
+import { Mail, Lock, Loader2 } from 'lucide-react';
+import { useToasts } from '../components/Toasts';
 import BrandLogo from '../components/BrandLogo';
 import InputField from '../components/InputField';
 import { useAuth } from '../hooks/useAuth';
@@ -9,6 +10,7 @@ import { getSafeRedirectPath } from '../utils/redirect';
 import cinemaBg from '../assets/cinema-bg.jpg';
 
 export default function LoginPage() {
+  const { notify, clear } = useToasts();
   const { login }    = useAuth();
   const navigate     = useNavigate();
   const location     = useLocation();
@@ -17,14 +19,13 @@ export default function LoginPage() {
 
   const [form, setForm]         = useState({ email: '', password: '' });
   const [errors, setErrors]     = useState({});
-  const [serverError, setServerError] = useState('');
   const [loading, setLoading]   = useState(false);
 
   function handleChange(e) {
     const { name, value } = e.target;
     setForm((f) => ({ ...f, [name]: value }));
     setErrors((e) => ({ ...e, [name]: '' }));
-    setServerError('');
+    clear('auth-submit');
   }
 
   function validate() {
@@ -37,14 +38,16 @@ export default function LoginPage() {
 
   async function handleSubmit(e) {
     e.preventDefault();
+    if (loading) return;
     const errs = validate();
     if (Object.keys(errs).length) { setErrors(errs); return; }
 
     setLoading(true);
-    setServerError('');
+    clear('auth-submit');
     try {
       const data = await loginUser({ email: form.email, password: form.password });
       login(data.user);
+      notify('Signed in.');
       const hasExplicitRedirect = Boolean(params.get('redirect'));
       const destination =
         !hasExplicitRedirect && data.user?.role === 'admin' ? '/admin/dashboard' : redirectTo;
@@ -53,7 +56,7 @@ export default function LoginPage() {
       if (err.errors) {
         setErrors(err.errors);
       } else {
-        setServerError(err.message || 'Login failed. Please try again.');
+        notify(`Sign-in failed. ${err.message || 'Please try again.'}`, { tone: 'error', key: 'auth-submit', duration: 6000 });
       }
     } finally {
       setLoading(false);
@@ -102,13 +105,7 @@ export default function LoginPage() {
       >
         <BrandLogo size="md" />
 
-        {serverError && (
-          <div className="w-full flex items-start gap-2.5 rounded-xl px-4 py-3 text-sm"
-            style={{ background: 'rgba(229,9,20,0.12)', border: '1px solid rgba(229,9,20,0.4)', color: '#FF2632' }}>
-            <AlertCircle size={16} className="mt-0.5 flex-shrink-0" />
-            {serverError}
-          </div>
-        )}
+
 
         <form onSubmit={handleSubmit} className="w-full flex flex-col gap-4" noValidate>
           <InputField
@@ -119,7 +116,7 @@ export default function LoginPage() {
             value={form.email}
             onChange={handleChange}
             error={errors.email}
-            autoComplete="email"
+            autoComplete="username"
             disabled={loading}
           />
           <InputField

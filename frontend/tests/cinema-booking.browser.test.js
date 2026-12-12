@@ -307,7 +307,7 @@ try {
   const logOut = async (delay = false) => {
     const pending = delay && new Promise((resolve) => { captureLogoutRequest = resolve; });
     await page.click('button[aria-label^="Account menu"]');
-    await clickText(page, 'button', 'Logout');
+    await clickText(page, 'button', 'Sign Out');
     if (pending) {
       await page.waitForSelector(`${enabled}:enabled`);
       await (await pending).continue();

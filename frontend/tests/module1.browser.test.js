@@ -20,7 +20,7 @@ async function logoutViaDropdown(page) {
     await profileBtn.asElement().click();
     await sleep(200);
     const logoutBtn = await page.evaluateHandle(() =>
-      [...document.querySelectorAll('button[role="menuitem"]')].find((e) => e.textContent.includes('Logout'))
+      [...document.querySelectorAll('button[role="menuitem"]')].find((e) => e.textContent.includes('Sign Out'))
     );
     if (logoutBtn.asElement()) {
       await logoutBtn.asElement().click();
