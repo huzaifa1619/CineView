@@ -3,6 +3,7 @@ import { CalendarDays, ChevronRight, Home, Mail, MapPin, Settings, Shield, Ticke
 import { Link, NavLink, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import { useToasts } from '../components/Toasts';
+import CustomerBackLink from '../components/CustomerBackLink';
 import AccountAvatar from '../components/AccountAvatar';
 import { AccountButton, AccountError, memberDate } from '../components/account/AccountControls';
 import PersonalInformation from '../components/account/PersonalInformation';
@@ -11,6 +12,7 @@ import CinemaPreferences from '../components/account/CinemaPreferences';
 import AccountManagement from '../components/account/AccountManagement';
 import { useAuth } from '../hooks/useAuth';
 import { accountRequest, fetchAccount } from '../services/accountService';
+import { returnState } from '../utils/customerNavigation';
 import seats from '../assets/cinema-bg.jpg';
 import '../styles/account.css';
 
@@ -65,6 +67,8 @@ function AccountWorkspace({ section }) {
     <Navbar nearby={nearby} confirmSignOut={confirmSignOut} />
     <main className="cv-account" style={{ '--account-cinema': 'url(' + seats + ')' }}>
       <div className="account-container">
+        <CustomerBackLink fallback={section === 'personal-information' ? '/' : '/account'}
+          className="mb-3" accept={(path) => !path.startsWith('/checkout') && path !== '/booking'} />
         <nav className="account-breadcrumb" aria-label="Breadcrumb">
           <Link to="/"><Home size={18} aria-hidden="true" />Home</Link><ChevronRight size={14} aria-hidden="true" />
           <span aria-current="page">My Account</span>
@@ -84,7 +88,8 @@ function AccountWorkspace({ section }) {
               <span><strong>My Bookings</strong><small>View and manage your movie bookings</small></span><ChevronRight size={18} aria-hidden="true" />
             </Link>
             <nav className="account-nav" aria-label="Account settings">
-              {settings.map(({ slug, label, icon: Icon }) => <NavLink end to={slug === 'personal-information' ? '/account' : '/account/' + slug} key={slug}>
+              {settings.map(({ slug, label, icon: Icon }) => <NavLink end to={slug === 'personal-information' ? '/account' : '/account/' + slug}
+                state={returnState(location)} key={slug}>
                 <Icon size={21} aria-hidden="true" /><span>{label}</span><ChevronRight size={16} aria-hidden="true" />
               </NavLink>)}
             </nav>

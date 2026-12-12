@@ -170,7 +170,7 @@ try {
   assert.equal(films.length, 3);
   const originalAddress = 'Screening level, Main Boulevard, Lahore';
   cinema = await createCinema({ name: 'CineView Business Test Cinema', city: 'Lahore ' + businessTag, address: originalAddress });
-  const formats = ['2D', '3D', 'IMAX'];
+  const formats = ['2D', '3D', 'IMAX 3D'];
   const hall = await createHall({ cinemaId: cinema.id, name: 'Premiere Auditorium', totalRows: 6, totalCols: 8, supportedFormats: formats });
   const { seats } = await getHallLayout(hall.id);
   const active = seats.filter((seat) => seat.isActive && !seat.isAisle);

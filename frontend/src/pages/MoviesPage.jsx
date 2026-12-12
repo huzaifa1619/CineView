@@ -1,34 +1,33 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Film, RotateCcw } from 'lucide-react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { ChevronLeft, ChevronRight, Film, RotateCcw } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import MovieCard from '../components/MovieCard';
 import FindMoviesPanel from '../components/FindMoviesPanel';
 import TrailerModal from '../components/TrailerModal';
 import { useAuth } from '../hooks/useAuth';
+import { returnState } from '../utils/customerNavigation';
 import { fetchGenres, fetchMovies } from '../services/movieService';
+
+const pageSize = 48;
 
 export default function MoviesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
-  const [query, setQuery] = useState(searchParams.get('q') || '');
-  const [selectedGenre, setSelectedGenre] = useState(searchParams.get('genre') || 'all');
-  const [selectedStatus, setSelectedStatus] = useState(searchParams.get('status') || 'all');
+  const query = searchParams.get('q') ?? '';
+  const selectedGenre = searchParams.get('genre') ?? 'all';
+  const selectedStatus = searchParams.get('status') ?? 'all';
+  const requested = Number(searchParams.get('page'));
+  const page = Number.isInteger(requested) && requested >= 1 && requested <= 100000 ? requested : 1;
 
   const [genres, setGenres] = useState([]);
-  const [movies, setMovies] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [result, setResult] = useState(null);
+  const [attempt, setAttempt] = useState(0);
   const [trailerMovie, setTrailerMovie] = useState(null);
-
-  useEffect(() => {
-    setQuery(searchParams.get('q') || '');
-    setSelectedGenre(searchParams.get('genre') || 'all');
-    setSelectedStatus(searchParams.get('status') || 'all');
-  }, [searchParams]);
 
   useEffect(() => {
     fetchGenres()
@@ -36,46 +35,52 @@ export default function MoviesPage() {
       .catch(() => setGenres([]));
   }, []);
 
-  const loadMovies = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const data = await fetchMovies({
-        q: query,
-        genre: selectedGenre,
-        status: selectedStatus,
-        limit: 48,
-      });
-      setMovies(data.movies || []);
-    } catch (err) {
-      setError(err.message || 'Unable to load movies right now.');
-    } finally {
-      setLoading(false);
-    }
-  }, [query, selectedGenre, selectedStatus]);
+  const loadMovies = useCallback((signal) => fetchMovies({
+    q: query, genre: selectedGenre, status: selectedStatus, limit: pageSize, offset: (page - 1) * pageSize,
+  }, { signal }), [query, selectedGenre, selectedStatus, page]);
 
   useEffect(() => {
-    const timer = setTimeout(loadMovies, 150);
-    return () => clearTimeout(timer);
-  }, [loadMovies]);
+    const controller = new AbortController();
+    const timer = setTimeout(() => loadMovies(controller.signal).then((data) => {
+      if (!controller.signal.aborted) setResult({ loadMovies, attempt, data });
+    }).catch((err) => {
+      if (!controller.signal.aborted) setResult({ loadMovies, attempt, error: err.message || 'Unable to load movies right now.' });
+    }), 150);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [loadMovies, attempt]);
+
+  const current = result?.loadMovies === loadMovies && result.attempt === attempt ? result : null;
+  const movies = current?.data?.movies ?? [];
+  const total = current?.data?.total ?? 0;
+  const loading = !current;
+  const error = current?.error;
+  const pages = Math.ceil(total / pageSize);
 
   function syncParams(nextQ, nextGenre, nextStatus) {
     const params = new URLSearchParams();
-    if (nextQ.trim()) params.set('q', nextQ.trim());
-    if (nextGenre && nextGenre !== 'all') params.set('genre', nextGenre);
-    if (nextStatus && nextStatus !== 'all') params.set('status', nextStatus);
+    if (nextQ) params.set('q', nextQ);
+    if (nextGenre !== 'all') params.set('genre', nextGenre);
+    if (nextStatus !== 'all') params.set('status', nextStatus);
     setSearchParams(params, { replace: true });
   }
 
   function handleClear() {
-    setQuery('');
-    setSelectedGenre('all');
-    setSelectedStatus('all');
     setSearchParams({}, { replace: true });
   }
 
+  function setPage(number) {
+    const params = new URLSearchParams(searchParams);
+    if (number > 1) params.set('page', number);
+    else params.delete('page');
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    setSearchParams(params);
+  }
+
   function handleBook(movie) {
-    navigate(`/movies/${movie.id}`);
+    navigate(`/movies/${movie.id}`, { state: returnState(location) });
   }
 
   const hasActiveFilters = Boolean(query.trim()) || selectedGenre !== 'all' || selectedStatus !== 'all';
@@ -104,18 +109,15 @@ export default function MoviesPage() {
             <FindMoviesPanel
               query={query}
               onQueryChange={(val) => {
-                setQuery(val);
                 syncParams(val, selectedGenre, selectedStatus);
               }}
               genres={genres}
               selectedGenre={selectedGenre}
               onGenreChange={(g) => {
-                setSelectedGenre(g);
                 syncParams(query, g, selectedStatus);
               }}
               selectedStatus={selectedStatus}
               onStatusChange={(s) => {
-                setSelectedStatus(s);
                 syncParams(query, selectedGenre, s);
               }}
               onClear={handleClear}
@@ -133,7 +135,7 @@ export default function MoviesPage() {
             ) : error ? (
               <div className="cv-glass-card rounded-2xl p-8 text-center space-y-3">
                 <p className="text-sm text-[#FF2632]">{error}</p>
-                <button type="button" onClick={loadMovies} className="cv-btn-primary px-5 py-2 rounded-full text-xs font-semibold">
+                <button type="button" onClick={() => setAttempt(attempt + 1)} className="cv-btn-primary px-5 py-2 rounded-full text-xs font-semibold">
                   Retry
                 </button>
               </div>
@@ -165,6 +167,15 @@ export default function MoviesPage() {
                   />
                 ))}
               </div>
+            )}
+            {!loading && !error && (pages > 1 || page > 1) && (
+              <nav className="mt-5 flex flex-wrap items-center justify-center gap-3" aria-label="Movie catalogue pages">
+                <button type="button" aria-label="Previous page" disabled={page <= 1} onClick={() => setPage(Math.min(page - 1, pages || 1))}
+                  className="rounded-lg border border-white/15 p-2 text-neutral-200 hover:bg-white/10 disabled:opacity-40"><ChevronLeft size={17} /></button>
+                <span className="text-xs text-neutral-300">Page {page} of {Math.max(1, pages)}</span>
+                <button type="button" aria-label="Next page" disabled={page >= pages} onClick={() => setPage(page + 1)}
+                  className="rounded-lg border border-white/15 p-2 text-neutral-200 hover:bg-white/10 disabled:opacity-40"><ChevronRight size={17} /></button>
+              </nav>
             )}
           </div>
         </div>

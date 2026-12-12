@@ -51,7 +51,7 @@ export default function LoginPage() {
       const hasExplicitRedirect = Boolean(params.get('redirect'));
       const destination =
         !hasExplicitRedirect && data.user?.role === 'admin' ? '/admin/dashboard' : redirectTo;
-      navigate(destination, { replace: true });
+      navigate(destination, { replace: true, state: location.state });
     } catch (err) {
       if (err.errors) {
         setErrors(err.errors);
@@ -91,6 +91,7 @@ export default function LoginPage() {
         </div>
         <Link
           to={redirectTo !== '/' ? `/signup?redirect=${encodeURIComponent(redirectTo)}` : '/signup'}
+          state={location.state}
           className="px-5 py-1.5 rounded-full text-sm font-semibold text-white border transition-all"
           style={{ borderColor: '#E50914' }}
           onMouseEnter={(e) => { e.currentTarget.style.background='rgba(229,9,20,0.25)'; }}
@@ -146,6 +147,7 @@ export default function LoginPage() {
             Don't have an account?{' '}
             <Link
               to={redirectTo !== '/' ? `/signup?redirect=${encodeURIComponent(redirectTo)}` : '/signup'}
+              state={location.state}
               className="font-semibold transition-colors"
               style={{ color: '#E50914' }}
               onMouseEnter={(e) => (e.target.style.color = '#FF2632')}

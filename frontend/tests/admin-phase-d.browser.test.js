@@ -650,7 +650,7 @@ async function run() {
   const otherCinema = await venues.createCinema({ name: `CineView Annex ${id}`, city, address: 'Annex test district' });
   fixtures.cinemas.push(otherCinema.id);
   const hall = await venues.createHall({ cinemaId: cinema.id, name: 'Premiere Hall', hallType: 'Standard', supportedFormats: ['2D', '3D'], totalRows: 4, totalCols: 4 });
-  const otherHall = await venues.createHall({ cinemaId: otherCinema.id, name: 'Annex Hall', hallType: 'VIP', supportedFormats: ['VIP'], totalRows: 4, totalCols: 4 });
+  const otherHall = await venues.createHall({ cinemaId: otherCinema.id, name: 'Annex Hall', hallType: 'VIP', supportedFormats: ['4DX 3D'], totalRows: 4, totalCols: 4 });
   const movieName = `CineView Feature ${id}`;
   const movieData = { description: 'A CineView workflow fixture for screening and ticket verification.', durationMinutes: 90, releaseDate: day(0), posterPath: '/images/movies/dune-part-two-poster.jpg', backdropPath: '/images/movies/dune-part-two-backdrop.jpg', ageRating: 'PG-13' };
   const movie = await createAdminMovie({ ...movieData, title: movieName });
@@ -711,7 +711,7 @@ async function run() {
     await select(adminPage, 'Movie', movie.id, editor);
     await select(adminPage, 'Cinema', otherCinema.id, editor);
     await select(adminPage, 'Hall', otherHall.id, editor);
-    assert.equal(await adminPage.$eval('input[name="screeningFormat"]:checked', (input) => input.value), 'VIP');
+    assert.equal(await adminPage.$eval('input[name="screeningFormat"]:checked', (input) => input.value), '4DX 3D');
     await select(adminPage, 'Cinema', cinema.id, editor);
     const hallOptions = await (await byLabel(adminPage, 'Hall', 'select', editor)).evaluate((element) => [...element.options].map((option) => option.value));
     assert.deepEqual(hallOptions, ['', String(hall.id)]);

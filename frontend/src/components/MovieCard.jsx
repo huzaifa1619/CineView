@@ -1,9 +1,12 @@
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Calendar, Play, Ticket } from 'lucide-react';
 import MovieImage from './MovieImage';
+import ScreeningFormatBadge from './ScreeningFormatBadge';
+import { returnState } from '../utils/customerNavigation';
 import { formatDuration, formatReleaseDate } from '../utils/formatters';
 
 export default function MovieCard({ movie, onBook, onWatchTrailer, cinemaBookingPath }) {
+  const location = useLocation();
   const isNowShowing = movie.status === 'now_showing';
   const primaryGenre = movie.genres?.[0]?.name || 'Cinema';
   const detailsPath = cinemaBookingPath ?? `/movies/${movie.id}`;
@@ -19,7 +22,7 @@ export default function MovieCard({ movie, onBook, onWatchTrailer, cinemaBooking
     >
       {/* Poster */}
       <div className="relative aspect-[2/3] w-full overflow-hidden bg-[#121212]">
-        <Link to={detailsPath} className="block w-full h-full">
+        <Link to={detailsPath} state={returnState(location)} className="block w-full h-full">
           <MovieImage
             src={movie.posterPath}
             alt={movie.title}
@@ -65,7 +68,7 @@ export default function MovieCard({ movie, onBook, onWatchTrailer, cinemaBooking
             className="text-sm font-bold text-white line-clamp-2 min-h-[2.5rem] leading-snug"
             title={movie.title}
           >
-            <Link to={detailsPath} className="hover:text-[#FF3B45] transition-colors">
+            <Link to={detailsPath} state={returnState(location)} className="hover:text-[#FF3B45] transition-colors">
               {movie.title}
             </Link>
           </h3>
@@ -79,6 +82,9 @@ export default function MovieCard({ movie, onBook, onWatchTrailer, cinemaBooking
               {formatReleaseDate(movie.releaseDate)}
             </p>
           )}
+          {movie.screeningFormats?.length > 0 && <div aria-label="Screening formats at this cinema" className="mt-2 flex flex-wrap gap-1">
+            {movie.screeningFormats.map((format) => <ScreeningFormatBadge key={format} format={format} />)}
+          </div>}
         </div>
 
         {isNowShowing ? (

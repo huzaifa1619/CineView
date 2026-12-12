@@ -1,7 +1,7 @@
 import { apiRequest } from './api.js';
 
-export async function fetchCheckoutByShowtime(showtimeId) {
-  return apiRequest(`/checkout/${encodeURIComponent(showtimeId)}`, { method: 'GET' });
+export async function fetchCheckoutByShowtime(showtimeId, { signal } = {}) {
+  return apiRequest(`/checkout/${encodeURIComponent(showtimeId)}`, { method: 'GET', signal });
 }
 
 export async function simulatePayment({ reservationId, paymentMethod, idempotencyKey, paymentDetails }) {

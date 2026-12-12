@@ -60,7 +60,7 @@ export default function SignupPage() {
       const data = await registerUser(form);
       login(data.user);
       notify('Account created.');
-      navigate(redirectTo, { replace: true });
+      navigate(redirectTo, { replace: true, state: location.state });
     } catch (err) {
       if (err.errors) setErrors(err.errors);
       else notify(`Registration failed. ${err.message || 'Please try again.'}`, { tone: 'error', key: 'auth-submit', duration: 6000 });
@@ -98,6 +98,7 @@ export default function SignupPage() {
         </div>
         <Link
           to={redirectTo !== '/' ? `/login?redirect=${encodeURIComponent(redirectTo)}` : '/login'}
+          state={location.state}
           className="px-5 py-1.5 rounded-full text-sm font-semibold border transition-all"
           style={{ borderColor: '#E50914', color: '#fff' }}
           onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(229,9,20,0.25)'; }}
@@ -198,6 +199,7 @@ export default function SignupPage() {
             Already have an account?{' '}
             <Link
               to={redirectTo !== '/' ? `/login?redirect=${encodeURIComponent(redirectTo)}` : '/login'}
+              state={location.state}
               className="font-semibold transition-colors"
               style={{ color: '#E50914' }}
               onMouseEnter={(e) => (e.target.style.color = '#FF2632')}

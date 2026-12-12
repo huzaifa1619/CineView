@@ -8,16 +8,16 @@ import { useToasts } from '../../components/Toasts';
 import { isRequestUnavailable } from '../../services/api';
 import HallSeatGrid from '../../components/admin/HallSeatGrid';
 import { createAdminHall, deleteAdminHall, fetchAdminCinemas, fetchAdminHalls, fetchHallLayout, updateAdminHall, updateHallLayout } from '../../services/adminService';
+import formats from '../../../../shared/screeningFormats.json';
 
 const root = '/admin/cinemas/halls';
 const parent = { to: '/admin/cinemas', label: 'Cinemas' };
-const formats = ['2D', '3D', 'IMAX', 'Dolby Atmos', 'VIP'];
 const types = ['Standard', 'IMAX', 'Dolby Atmos', 'VIP'];
 const locationOf = (cinema, hall) => root + '?cinema=' + cinema + '&hall=' + hall;
 const fieldsFor = (hall, cinema) => ({
   cinemaId: String(hall?.cinemaId ?? cinema ?? ''), name: hall?.name ?? '',
   totalRows: hall?.totalRows ?? 8, totalCols: hall?.totalCols ?? 12,
-  hallType: hall?.hallType ?? 'Standard', supportedFormats: hall?.supportedFormats ?? ['2D', '3D'], isActive: hall?.isActive ?? true,
+  hallType: hall?.hallType ?? 'Standard', supportedFormats: hall?.supportedFormats ?? ['2D'], isActive: hall?.isActive ?? true,
 });
 const gridFor = (layout) => ({
   rows: String(layout.hall.totalRows), cols: String(layout.hall.totalCols),
@@ -31,7 +31,8 @@ async function loadVenues() {
   return { cinemas, halls };
 }
 
-function HallFields({ form, update, cinemas, creating }) {
+function HallFields({ form, update, cinemas, creating, savedFormats = [] }) {
+  const choices = [...new Set([...formats, ...savedFormats])];
   const updateFormat = (format) => update({
     supportedFormats: form.supportedFormats.includes(format)
       ? form.supportedFormats.filter((value) => value !== format) : [...form.supportedFormats, format],
@@ -50,7 +51,8 @@ function HallFields({ form, update, cinemas, creating }) {
         value={form.totalCols} onChange={(event) => update({ totalCols: event.target.value })} /></AdminField>
     </div>}
     <fieldset><legend className="mb-2 text-xs text-zinc-300">Supported Screening Formats</legend>
-      <div className="flex flex-wrap gap-1.5">{formats.map((format) => <button key={format} type="button"
+      <div className="flex flex-wrap gap-1.5">{choices.map((format) => <button key={format} type="button"
+        title={formats.includes(format) ? undefined : 'Legacy format for existing screenings'}
         aria-pressed={form.supportedFormats.includes(format)} onClick={() => updateFormat(format)}
         className="rounded-lg border border-white/15 bg-black/20 px-2.5 py-1.5 text-xs aria-pressed:border-red-400/70 aria-pressed:bg-red-950">{format}</button>)}</div>
     </fieldset>
@@ -269,7 +271,8 @@ function HallWorkspace({ initial, currentHall, cinemas, halls, cinemaId, onSelec
     <div className="grid items-start gap-4 2xl:grid-cols-[minmax(13rem,.9fr)_minmax(0,2.6fr)_minmax(13rem,1fr)]">
       <AdminEditPanel title="Hall Details" icon={Building2}>
         <form onSubmit={saveDetails} className="space-y-3">
-          <fieldset disabled={Boolean(saving)}><HallFields form={form} cinemas={cinemas} update={(changes) => setForm({ ...form, ...changes })} /></fieldset>
+          <fieldset disabled={Boolean(saving)}><HallFields form={form} cinemas={cinemas} savedFormats={hall.supportedFormats}
+            update={(changes) => setForm({ ...form, ...changes })} /></fieldset>
           {detailsError && <AdminNotice error>{detailsError}</AdminNotice>}
           <div className="flex flex-wrap gap-2">
             <AdminButton type="submit" variant="primary" icon={Pencil} disabled={!hallDirty || Boolean(saving)}>Save Hall Details</AdminButton>

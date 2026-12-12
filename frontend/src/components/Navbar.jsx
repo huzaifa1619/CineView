@@ -17,6 +17,7 @@ import { useAuth } from '../hooks/useAuth';
 import BrandLogo from './BrandLogo';
 import AccountAvatar from './AccountAvatar';
 import NearbyCinemas from './NearbyCinemas';
+import { returnState } from '../utils/customerNavigation';
 
 const GLASS_PILL_STYLE = {
   background: 'rgba(14, 14, 18, 0.82)',
@@ -29,7 +30,8 @@ const GLASS_PILL_STYLE = {
 export default function Navbar({ nearby, confirmSignOut } = {}) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const location = useLocation();
+  const { pathname } = location;
   const menu = useRef(null);
   const profileMenu = [
     { to: '/account', label: 'My Account', icon: User, active: pathname.startsWith('/account') && pathname !== '/account/cinema-preferences' },
@@ -207,7 +209,7 @@ export default function Navbar({ nearby, confirmSignOut } = {}) {
                     onClick={() => setDropdownOpen(false)} className={menuItem}>
                     <LayoutDashboard size={16} aria-hidden="true" /> Admin Panel
                   </Link>}
-                  {profileMenu.map(({ to, label, icon: Icon, active }) => <Link key={to} to={to} role="menuitem" tabIndex={-1}
+                  {profileMenu.map(({ to, label, icon: Icon, active }) => <Link key={to} to={to} state={returnState(location)} role="menuitem" tabIndex={-1}
                     onClick={() => { profileButton.current?.focus(); setDropdownOpen(false); }} aria-current={active ? 'page' : undefined}
                     className={menuItem + (active ? ' bg-red-500/20' : '')}>
                     <Icon size={16} aria-hidden="true" />{label}

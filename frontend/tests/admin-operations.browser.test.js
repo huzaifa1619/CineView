@@ -396,6 +396,7 @@ try {
   console.log('PASS logo resizing, positioning, alpha trimming, preview parity, persisted reset, partial updates, validation, replacement, fallback and removal');
 
   await go('/admin/cinemas');
+  await page.type('input[aria-label="Search cinemas"]', cinema.name);
   await contains(page, 'tbody', cinema.name);
   await photo(page, 'cinemas', false);
   await go('/admin/cinemas/halls/new?cinema=' + cinema.id);
@@ -617,6 +618,8 @@ try {
   await page.locator('nav[aria-label="Admin navigation"] a[href="/admin/cinemas"]').click();
   await clickText(page, 'dialog[open] button', 'Confirm');
   await page.waitForFunction(() => location.pathname === '/admin/cinemas');
+  await page.waitForSelector('input[aria-label="Search cinemas"]');
+  await page.type('input[aria-label="Search cinemas"]', cinema.name);
   await page.locator(`a[href="/admin/cinemas/${cinema.id}/edit"]`).click();
   await page.waitForSelector('#cinema-address');
   await input(page, '#cinema-address', 'Updated fixture address');

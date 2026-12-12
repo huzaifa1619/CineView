@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 
@@ -22,13 +23,13 @@ export default function ProtectedRoute({ children, requiredRole }) {
   }
 
   if (!user) {
-    const redirect = encodeURIComponent(location.pathname + location.search);
-    return <Navigate to={`/login?redirect=${redirect}`} replace />;
+    const redirect = encodeURIComponent(location.pathname + location.search + location.hash);
+    return <Navigate to={`/login?redirect=${redirect}`} state={location.state} replace />;
   }
 
   if (requiredRole && user.role !== requiredRole) {
     return <Navigate to="/" replace />;
   }
 
-  return children;
+  return <Fragment key={user.id}>{children}</Fragment>;
 }

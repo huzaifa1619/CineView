@@ -36,7 +36,7 @@ async function listUserBookings(userId) {
     `SELECT b.id, b.booking_reference, b.total_amount, b.booking_status, b.created_at, b.confirmed_at, ${cancellationFields},
             s.id AS showtime_id, s.start_time,
             s.end_time AS screening_end_time,
-            ch.name AS hall_name, ch.hall_type, s.screening_format,
+            ch.name AS hall_name, ch.hall_type, b.screening_format,
             b.cinema_name, b.cinema_city, b.cinema_address,
             m.id    AS movie_id, m.title AS movie_title,
             m.poster_path AS movie_poster_path,
@@ -144,7 +144,7 @@ async function getTicketByReference(bookingReference, userId, { isAdmin = false 
             u.full_name AS customer_name,
             s.id AS showtime_id, s.start_time,
             s.end_time AS screening_end_time,
-            ch.name AS hall_name, ch.hall_type, s.screening_format,
+            ch.name AS hall_name, ch.hall_type, b.screening_format,
             b.cinema_name, b.cinema_city, b.cinema_address,
             m.id    AS movie_id, m.title AS movie_title,
             m.poster_path AS movie_poster_path,
@@ -255,7 +255,7 @@ async function verifyTicketByToken(token) {
             s.start_time,
             s.end_time AS screening_end_time,
             s.is_active AS showtime_active,
-            ch.name AS hall_name, ch.hall_type, s.screening_format,
+            ch.name AS hall_name, ch.hall_type, b.screening_format,
             b.cinema_name,
             m.title AS movie_title
        FROM bookings b

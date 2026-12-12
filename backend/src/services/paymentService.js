@@ -134,7 +134,7 @@ async function getBookingByReference(bookingReference, userId, conn = db) {
   const bookingRes = await conn.query(
     `SELECT b.id, b.booking_reference, b.user_id, b.showtime_id, b.reservation_id,
             b.total_amount, b.booking_status, b.created_at, b.confirmed_at, ${cancellationFields},
-            s.start_time, s.end_time, s.screening_format,
+            s.start_time, s.end_time, b.screening_format,
             ch.name AS hall_name, ch.hall_type,
             b.cinema_name, b.cinema_city, b.cinema_address,
             m.id    AS movie_id, m.title AS movie_title,

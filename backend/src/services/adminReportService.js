@@ -40,9 +40,9 @@ async function getAdminReports(filters, { includePdfDetails = false } = {}) {
   return db.withReadSnapshot((conn) => readReports(conn, filters, includePdfDetails));
 }
 
-async function readPdfDetails(conn, params) {
+async function readScreeningFormats(conn, params) {
   const { rows: screeningFormats } = await conn.query(
-    `SELECT s.screening_format AS format, COUNT(*)::int AS count
+    `SELECT b.screening_format AS format, COUNT(*)::int AS count
        FROM bookings b
        JOIN showtimes s ON s.id = b.showtime_id
        JOIN cinema_halls ch ON ch.id = s.hall_id
@@ -50,9 +50,13 @@ async function readPdfDetails(conn, params) {
         AND DATE(b.created_at AT TIME ZONE 'Asia/Karachi') BETWEEN $1::date AND $2::date
         AND ($3::int IS NULL OR ch.cinema_id = $3)
         AND ($4::int IS NULL OR s.movie_id = $4)
-      GROUP BY s.screening_format
+      GROUP BY b.screening_format
       ORDER BY count DESC, format ASC`, params
   );
+  return screeningFormats;
+}
+
+async function readRecentBookings(conn, params) {
   const { rows: recentBookings } = await conn.query(
     `WITH recent AS (
        SELECT b.id, b.booking_reference AS reference, m.title AS movie, b.cinema_name AS cinema,
@@ -73,7 +77,7 @@ async function readPdfDetails(conn, params) {
        FROM recent
       ORDER BY created_at DESC, id DESC`, params
   );
-  return { screeningFormats, recentBookings };
+  return recentBookings;
 }
 
 async function readReports(conn, { startDate = '', endDate = '', cinemaId = '', movieId = '' } = {}, includePdfDetails) {
@@ -355,9 +359,9 @@ async function readReports(conn, { startDate = '', endDate = '', cinemaId = '', 
   const occ = occRes.rows[0];
   const avgOccupancy =
     occ.total_seats > 0 ? Math.round(occ.booked_seats * 1000 / occ.total_seats) / 10 : 0;
-  const pdfDetails = includePdfDetails
-    ? await readPdfDetails(conn, [range.startDate, range.endDate, cId, mId])
-    : undefined;
+  const period = [range.startDate, range.endDate, cId, mId];
+  const screeningFormats = await readScreeningFormats(conn, period);
+  const pdfDetails = includePdfDetails ? { recentBookings: await readRecentBookings(conn, period) } : undefined;
 
   return {
     range,
@@ -414,6 +418,7 @@ async function readReports(conn, { startDate = '', endDate = '', cinemaId = '', 
       grossPayments: Number(c.gross), simulatedRefunds: Number(c.refund),
       avgOccupancy: Number(c.avgOccupancy) || 0,
     })),
+    screeningFormats,
     ...pdfDetails,
   };
 }
@@ -426,6 +431,7 @@ function buildReportsCsv(report) {
     ...report.topCinemas.map((c) => ['Top Cinema', c.name, c.city, c.totalBookings, c.revenue, c.avgOccupancy, '', '', '', '', c.grossPayments, c.simulatedRefunds]),
     ...report.hallOccupancy.map((hall) => ['Hall Occupancy', hall.hallName, hall.cinemaName, '', '', hall.occupancy, '', '', hall.bookedSeats, hall.totalSeats]),
     ...report.trend.map((day) => ['Daily Trend', day.date, 'PKT', day.bookings, day.revenue, '', '', '', '', '', day.grossPayments, day.simulatedRefunds, day.tickets]),
+    ...(report.screeningFormats ?? []).map(({ format, count }) => ['Screening Format', format, 'Confirmed bookings by creation date (PKT)', count]),
     ['Booking Status', 'Confirmed', 'Booking creation date (PKT)', '', '', '', '', '', '', '', '', '', '', '', report.statusDistribution.confirmed],
     ['Booking Status', 'Cancelled', 'Cancellation date (PKT)', '', '', '', '', '', '', '', '', '', '', '', report.statusDistribution.cancelled],
     ['Payment Status', 'Succeeded', 'Payment attempt date (PKT)', '', '', '', '', '', '', '', '', '', '', '', report.paymentDistribution.succeeded],

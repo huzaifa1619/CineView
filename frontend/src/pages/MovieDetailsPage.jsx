@@ -17,18 +17,23 @@ import MovieImage from '../components/MovieImage';
 import HeroMovieTitle from '../components/HeroMovieTitle';
 import TrailerModal from '../components/TrailerModal';
 import ShowtimeBookingPanel from '../components/ShowtimeBookingPanel';
+import CustomerBackLink from '../components/CustomerBackLink';
+import { returnState } from '../utils/customerNavigation';
 import { useAuth } from '../hooks/useAuth';
 import { fetchMovieById } from '../services/movieService';
 import { formatDuration, formatReleaseDate, getReleaseYear } from '../utils/formatters';
 
 export default function MovieDetailsPage() {
   const { id } = useParams();
+  return <MovieDetails key={id} id={id} />;
+}
+
+function MovieDetails({ id }) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [search] = useSearchParams();
-  const { hash } = useLocation();
+  const location = useLocation();
   const cinemaId = search.get('cinemaId');
-  const initialDate = cinemaId === null ? null : search.get('date');
 
   const [movie, setMovie] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -53,16 +58,13 @@ export default function MovieDetailsPage() {
     loadMovie();
   }, [loadMovie]);
 
-  useEffect(() => {
-    if (!loading && movie && hash === '#book-tickets') document.getElementById('book-tickets')?.scrollIntoView();
-  }, [loading, movie, hash]);
-
   function handleContinueToSeats(showtime) {
     const target = `/booking?showtimeId=${showtime.id}`;
+    const state = returnState(location);
     if (user) {
-      navigate(target);
+      navigate(target, { state });
     } else {
-      navigate(`/login?redirect=${encodeURIComponent(target)}`);
+      navigate(`/login?redirect=${encodeURIComponent(target)}`, { state });
     }
   }
 
@@ -141,6 +143,8 @@ export default function MovieDetailsPage() {
               />
 
               <div className="relative z-10 max-w-7xl mx-auto px-6 md:px-10">
+                <CustomerBackLink fallback={/^\d+$/.test(cinemaId ?? '') ? `/cinemas/${cinemaId}` : '/movies'}
+                  className="mb-3" accept={(path) => path === '/' || path === '/movies' || path.startsWith('/cinemas/')} />
                 {/* Breadcrumb */}
                 <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs mb-6">
                   <Link to="/" className="text-neutral-400 hover:text-white transition-colors">
@@ -327,8 +331,8 @@ export default function MovieDetailsPage() {
 
                 {/* Right Column: Showtime Booking Panel */}
                 <div className="lg:col-span-8">
-                  <ShowtimeBookingPanel key={`${movie.id}:${cinemaId}:${initialDate}`} movie={movie} cinemaId={cinemaId}
-                    initialDate={initialDate} onContinue={handleContinueToSeats} />
+                  <ShowtimeBookingPanel key={`${movie.id}:${cinemaId}`} movie={movie} cinemaId={cinemaId}
+                    onContinue={handleContinueToSeats} />
                 </div>
               </div>
             </section>

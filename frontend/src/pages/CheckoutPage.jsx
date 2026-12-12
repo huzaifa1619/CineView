@@ -1,8 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Armchair,
-  ArrowLeft,
   ArrowRight,
   Calendar,
   ChevronDown,
@@ -21,6 +20,11 @@ import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import MovieImage from '../components/MovieImage';
 import ReservationCountdown from '../components/ReservationCountdown';
+import CustomerBackLink from '../components/CustomerBackLink';
+import ScreeningFormatBadge from '../components/ScreeningFormatBadge';
+import { getCustomerBack } from '../utils/customerNavigation';
+import { checkoutAttempt } from '../utils/checkoutAttempt';
+import { useAuth } from '../hooks/useAuth';
 import {
   EasypaisaLogo,
   JazzCashLogo,
@@ -62,13 +66,20 @@ function generateIdempotencyKey() {
 }
 
 export default function CheckoutPage() {
-  const { notify, clear } = useToasts();
   const [searchParams] = useSearchParams();
   const { showtimeId: paramShowtimeId } = useParams();
-  const navigate = useNavigate();
-
   const reservationId = searchParams.get('reservationId');
   const showtimeIdParam = paramShowtimeId || searchParams.get('showtimeId');
+  return <Checkout key={reservationId || showtimeIdParam} reservationId={reservationId} showtimeIdParam={showtimeIdParam} />;
+}
+
+const seatSelection = (path) => path === '/booking';
+
+function Checkout({ reservationId, showtimeIdParam }) {
+  const { notify, clear } = useToasts();
+  const { user, session, isCurrentSession } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
 
   const [reservation, setReservation] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -91,14 +102,18 @@ export default function CheckoutPage() {
 
   const idempotencyKeyRef = useRef('');
   const redirectTimerRef = useRef(null);
+  const mounted = useRef(false);
+  const paying = useRef(false);
 
   useEffect(() => {
+    mounted.current = true;
     return () => {
+      mounted.current = false;
       if (redirectTimerRef.current) clearTimeout(redirectTimerRef.current);
     };
   }, []);
 
-  const loadReservation = useCallback(async () => {
+  const loadReservation = useCallback(async (signal) => {
     if (!reservationId && !showtimeIdParam) {
       setLoadError('No active reservation found. Please select seats first.');
       setLoading(false);
@@ -110,36 +125,54 @@ export default function CheckoutPage() {
     try {
       let resData;
       if (reservationId) {
-        const res = await getReservation(reservationId);
+        const res = await getReservation(reservationId, { signal });
         resData = res.reservation;
       } else {
-        const res = await fetchCheckoutByShowtime(showtimeIdParam);
+        const res = await fetchCheckoutByShowtime(showtimeIdParam, { signal });
         resData = res.reservation;
       }
 
+      if (signal.aborted || !isCurrentSession(session)) return;
+      if (resData.bookingReference && resData.status === 'confirmed') {
+        checkoutAttempt(user.id, resData.id, null);
+        navigate(`/booking-confirmation/${resData.bookingReference}`, { replace: true });
+        return;
+      }
       setReservation(resData);
 
       // Restore or initialize stable idempotency key for this reservation
-      const storageKey = `cv_idem_${resData.id}`;
-      let savedKey = sessionStorage.getItem(storageKey);
+      let savedKey = checkoutAttempt(user.id, resData.id);
       if (!savedKey) {
         savedKey = generateIdempotencyKey();
-        sessionStorage.setItem(storageKey, savedKey);
+        checkoutAttempt(user.id, resData.id, savedKey);
       }
       idempotencyKeyRef.current = savedKey;
 
-      if (resData?.status !== 'active' || new Date(resData.expiresAt) <= new Date()) {
-        setExpired(true);
-      }
+      setExpired(resData.status !== 'active' || Date.parse(resData.expiresAt) <= Date.now() ||
+        Date.parse(resData.showtime.startTime) <= Date.now() || !resData.seats.length);
     } catch (err) {
-      setLoadError(err.message || 'Unable to load reservation.');
+      if (!signal.aborted && isCurrentSession(session)) setLoadError(err.message || 'Unable to load reservation.');
     } finally {
-      setLoading(false);
+      if (!signal.aborted && isCurrentSession(session)) setLoading(false);
     }
-  }, [reservationId, showtimeIdParam]);
+  }, [reservationId, showtimeIdParam, isCurrentSession, session, user.id, navigate]);
 
   useEffect(() => {
-    loadReservation();
+    let controller;
+    function revalidate() {
+      controller?.abort();
+      controller = new AbortController();
+      loadReservation(controller.signal);
+    }
+    function restore(event) {
+      if (event.persisted) revalidate();
+    }
+    revalidate();
+    window.addEventListener('pageshow', restore);
+    return () => {
+      controller?.abort();
+      window.removeEventListener('pageshow', restore);
+    };
   }, [loadReservation]);
 
   const handleExpired = useCallback(() => {
@@ -147,10 +180,12 @@ export default function CheckoutPage() {
     notify('Seat hold expired. Select your seats again.', { tone: 'warning', key: 'reservation-expiry-' + reservation?.id });
     if (reservation?.showtimeId && !redirectTimerRef.current) {
       redirectTimerRef.current = setTimeout(() => {
-        navigate(`/booking?showtimeId=${reservation.showtimeId}`, { replace: true });
+        const back = getCustomerBack(location, seatSelection);
+        if (back?.canPop) navigate(-1);
+        else navigate(`/booking?showtimeId=${reservation.showtimeId}`, { replace: true });
       }, 2200);
     }
-  }, [reservation?.id, reservation?.showtimeId, navigate, notify]);
+  }, [reservation?.id, reservation?.showtimeId, location, navigate, notify]);
 
   // Group seats by category for breakdown (no convenience fees!)
   const categoryBreakdown = useMemo(() => {
@@ -226,15 +261,21 @@ export default function CheckoutPage() {
 
   const handlePayNow = async (e) => {
     e.preventDefault();
-    if (submitting || expired || !reservation) return;
+    if (paying.current || expired || !reservation) return;
     clear('payment-attempt');
 
     if (!validateForm()) return;
 
+    paying.current = true;
     setSubmitting(true);
     try {
       // Simulated 1.2s processing delay
       await new Promise((r) => setTimeout(r, 1200));
+      if (!mounted.current || !isCurrentSession(session)) return;
+      if (Date.parse(reservation.expiresAt) <= Date.now()) {
+        handleExpired();
+        return;
+      }
 
       const paymentDetails =
         paymentMethod === 'card'
@@ -256,17 +297,19 @@ export default function CheckoutPage() {
         paymentDetails,
       });
 
+      if (!mounted.current || !isCurrentSession(session)) return;
       if (res.success && res.booking?.bookingReference) {
         notify('Payment successful. Your booking is confirmed.');
-        sessionStorage.removeItem(`cv_idem_${reservation.id}`);
+        checkoutAttempt(user.id, reservation.id, null);
         navigate(`/booking-confirmation/${res.booking.bookingReference}`, { replace: true });
       }
     } catch (err) {
-      // Rotate idempotency key after a failed/declined attempt so the user can retry cleanly
-      if (reservation?.id) {
+      if (!mounted.current || !isCurrentSession(session)) return;
+      // A known decline permits a new attempt. Ambiguous failures keep the same key.
+      if (err.status === 402) {
         const nextKey = generateIdempotencyKey();
         idempotencyKeyRef.current = nextKey;
-        sessionStorage.setItem(`cv_idem_${reservation.id}`, nextKey);
+        checkoutAttempt(user.id, reservation.id, nextKey);
       }
 
       if (err.status === 410 || String(err.message || '').toLowerCase().includes('expired')) {
@@ -278,7 +321,8 @@ export default function CheckoutPage() {
         notify(message, { tone: 'error', key: 'payment-attempt' });
       }
     } finally {
-      setSubmitting(false);
+      paying.current = false;
+      if (mounted.current) setSubmitting(false);
     }
   };
 
@@ -304,6 +348,8 @@ export default function CheckoutPage() {
 
       <main className="relative z-10 flex-1 pt-20 pb-10">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 md:px-10">
+          <CustomerBackLink fallback={reservation?.showtimeId || showtimeIdParam ? `/booking?showtimeId=${reservation?.showtimeId || showtimeIdParam}` : '/movies'}
+            accept={seatSelection} className="mb-4">Back to Seat Selection</CustomerBackLink>
           {loading ? (
             <div className="space-y-6 animate-pulse">
               <div className="h-16 rounded-2xl bg-white/5 border border-white/10" />
@@ -337,13 +383,6 @@ export default function CheckoutPage() {
               {/* Checkout Header */}
               <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 mb-5">
                 <div className="flex items-start gap-3.5">
-                  <Link
-                    to={`/booking?showtimeId=${reservation.showtimeId}`}
-                    aria-label="Back to Seat Selection"
-                    className="mt-0.5 w-9 h-9 rounded-full flex items-center justify-center border border-white/15 bg-white/5 text-neutral-200 hover:bg-white/10 hover:text-white transition-colors flex-shrink-0"
-                  >
-                    <ArrowLeft size={16} />
-                  </Link>
                   <div>
                     <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
                       Checkout &amp; Payment
@@ -743,7 +782,8 @@ export default function CheckoutPage() {
                         <p className="flex items-center gap-1.5">
                           <MapPin size={12} className="text-[#E50914] flex-shrink-0" />
                           <span>
-                            {reservation.showtime?.cinemaName} &bull; {formatHallLabel(reservation.showtime)}
+                            {reservation.showtime?.cinemaName} &bull; {formatHallLabel(reservation.showtime)}{' '}
+                            <ScreeningFormatBadge format={reservation.showtime?.screeningFormat} />
                           </span>
                         </p>
                         <p className="flex items-center gap-1.5">

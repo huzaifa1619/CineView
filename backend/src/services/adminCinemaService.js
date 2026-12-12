@@ -4,13 +4,7 @@ const { requirePositiveInteger, requireQueryString } = require('../utils/adminIn
 const { DEFAULT_CATEGORY_PRICES, CONFIGURED_HALL_PRICE, getHallCategoryPrices, withScreeningTransaction } = require('./screeningIntegrity');
 const { toPublicUploadUrl } = require('../middleware/uploadMiddleware');
 const { parseCinemaLocation } = require('../validators/cinemaLocationValidator');
-
-function getDefaultFormatsForHallType(hallType) {
-  if (hallType === 'IMAX') return ['IMAX', '3D', '2D'];
-  if (hallType === 'Dolby Atmos') return ['Dolby Atmos', '3D', '2D'];
-  if (hallType === 'VIP') return ['VIP', '2D'];
-  return ['2D', '3D'];
-}
+const { parseHallFormats } = require('../utils/screeningFormats');
 
 async function getVenueReferences(client, id, isCinema = false) {
   const venueFilter = isCinema ? 'h.cinema_id = $1' : 'h.id = $1';
@@ -343,10 +337,7 @@ async function createHall(body) {
   const totalRows = Number(body.totalRows);
   const totalCols = Number(body.totalCols);
   const hallType = (body.hallType || 'Standard').trim();
-  const supportedFormats =
-    Array.isArray(body.supportedFormats) && body.supportedFormats.length > 0
-      ? body.supportedFormats
-      : getDefaultFormatsForHallType(hallType);
+  const supportedFormats = parseHallFormats(body.supportedFormats);
   const isActive = body.isActive !== false;
 
   if (!Number.isInteger(cinemaId) || cinemaId <= 0) {
@@ -414,10 +405,7 @@ async function updateHall(id, body) {
     const cinemaId = body.cinemaId !== undefined ? Number(body.cinemaId) : existing.cinema_id;
     const name = body.name !== undefined ? String(body.name).trim() : existing.name;
     const hallType = body.hallType !== undefined ? String(body.hallType).trim() : existing.hall_type;
-    const supportedFormats =
-      Array.isArray(body.supportedFormats) && body.supportedFormats.length > 0
-        ? body.supportedFormats
-        : existing.supported_formats;
+    const supportedFormats = parseHallFormats(body.supportedFormats, existing.supported_formats);
     const isActive = body.isActive ?? existing.is_active;
     if (!Number.isInteger(cinemaId) || cinemaId <= 0 || !name || typeof isActive !== 'boolean') {
       throw new ApiError(400, 'Valid cinema, hall name and status are required.');

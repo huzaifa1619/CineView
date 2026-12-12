@@ -7,6 +7,12 @@ import App from './App';
 import Toasts from './components/Toasts';
 import './styles/index.css';
 
+// Give direct document visits distinct keys while preserving the key on refresh.
+const entry = window.history.state;
+if (!entry?.key) {
+  window.history.replaceState({ ...entry, key: Math.random().toString(36).slice(2) }, '');
+}
+
 const router = createBrowserRouter([{ path: '*', element: <App /> }]);
 
 ReactDOM.createRoot(document.getElementById('root')).render(

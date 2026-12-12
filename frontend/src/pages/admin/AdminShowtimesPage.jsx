@@ -9,6 +9,8 @@ import { isRequestUnavailable } from '../../services/api';
 import { AdminField, AdminMovieCell, AdminQueryState, AdminSearch, AdminSelect, AdminStatus, AdminTable, control, pktDate, shiftDate, useAdminFilters, useAdminQuery } from '../../components/admin/AdminWorkspace';
 import { cancelAdminShowtime, fetchAdminSchedulingOptions, fetchAdminShowtimes } from '../../services/adminService';
 import { formatOccupancy } from '../../utils/formatters';
+import ScreeningFormatBadge from '../../components/ScreeningFormatBadge';
+import screeningFormats from '../../../../shared/screeningFormats.json';
 
 const defaults = { page: 1, limit: 8, sort: 'latest', date: '', cinemaId: '', hallId: '', movieId: '', format: '', status: 'all' };
 const statuses = [['all', 'All statuses'], ['scheduled', 'Scheduled'], ['running', 'Running'], ['completed', 'Completed'], ['cancelled', 'Cancelled']];
@@ -47,8 +49,9 @@ export default function AdminShowtimesPage() {
   const query = useAdminQuery(useCallback(() => fetchAdminShowtimes(filters), [filters]));
   const options = useAdminQuery(fetchAdminSchedulingOptions);
   const { movies = [], cinemas = [], halls = [] } = options.data ?? {};
-  const formats = [...new Set(halls.flatMap((hall) => hall.supportedFormats || []))].sort();
   const rows = query.data?.showtimes ?? [];
+  const formats = [...new Set([...screeningFormats, ...(query.data?.screeningFormats ?? []),
+    ...halls.flatMap((hall) => hall.supportedFormats || [])])];
   const stats = query.data?.stats ?? {};
   const pagination = { page: filters.page, limit: filters.limit, total: query.data?.total ?? 0, onPageChange: (page) => change({ page }) };
   const date = filters.date || pktDate();
@@ -120,7 +123,7 @@ export default function AdminShowtimesPage() {
         ['Screening date', (row) => formatDatePkt(row.startTime), '5.5rem'],
         ['Time (PKT)', (row) => <><span className="inline-block">{formatTimePkt(row.startTime)} –</span>{' '}
           <span className="inline-block">{formatTimePkt(row.endTime)}</span>{pktDate(row.startTime) !== pktDate(row.endTime) && <span className="block text-xs text-zinc-400">(+1 day)</span>}</>, '7rem'],
-        ['Format', (row) => <span className="inline-block rounded-md bg-red-950/50 px-1.5 py-0.5">{row.screeningFormat}</span>, '4.875rem'],
+        ['Format', (row) => <ScreeningFormatBadge format={row.screeningFormat} />, '5.375rem'],
         ['Pricing', (row) => formatPkr(Math.min(...(row.categoryPrices?.length ? row.categoryPrices.map(({ price }) => price) : [row.basePrice]))), '4.5rem'],
         ['Occupancy', (row) => <><span className="inline-block">{row.bookedSeats}/{row.totalSeats} ·</span>{' '}{formatOccupancy(row.occupancyRate, row.totalSeats)}</>, '5.25rem'],
         ['Status', (row) => <AdminStatus status={row.computedStatus} />, '6.5rem'], ['Actions', actions, '7.125rem'],

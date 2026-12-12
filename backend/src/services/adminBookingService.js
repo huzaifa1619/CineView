@@ -106,7 +106,7 @@ async function readBookings(conn, {
        b.cinema_name AS "cinemaName",
        ch.name AS "hallName",
        s.start_time AS "showtimeStart",
-       s.screening_format AS "screeningFormat",
+       b.screening_format AS "screeningFormat",
        COALESCE(lp.payment_status, 'unpaid') AS "paymentStatus",
        lp.payment_method AS "paymentMethod",
        lp.transaction_ref AS "transactionRef",
@@ -175,7 +175,7 @@ async function getAdminBookingDetail(idOrRef) {
        ch.hall_type AS "hallType",
        s.start_time AS "showtimeStart",
        s.end_time AS "showtimeEnd",
-       s.screening_format AS "screeningFormat"
+       b.screening_format AS "screeningFormat"
      FROM bookings b
      JOIN users u ON u.id = b.user_id
      JOIN showtimes s ON s.id = b.showtime_id

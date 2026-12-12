@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   Armchair,
-  ArrowLeft,
   Calendar,
   CheckCircle2,
   Clock,
@@ -22,6 +21,8 @@ import MovieImage from '../components/MovieImage';
 import BrandLogo from '../components/BrandLogo';
 import cinemaBg from '../assets/cinema-bg.jpg';
 import { downloadTicketPdf, fetchDigitalTicket } from '../services/ticketService';
+import CustomerBackLink from '../components/CustomerBackLink';
+import ScreeningFormatBadge from '../components/ScreeningFormatBadge';
 import { formatPkr, formatShowtimeDate, formatShowtimeTime } from '../utils/formatters';
 
 function formatHallDisplay(showtime) {
@@ -120,15 +121,10 @@ export default function DigitalTicketPage() {
 
       <main className="relative z-10 flex-1 pt-28 pb-16">
         <div className="max-w-5xl mx-auto px-4 sm:px-6">
+          <CustomerBackLink fallback="/my-bookings" accept={(path) => path === '/my-bookings' || path.startsWith('/booking-confirmation/')}
+            className="mb-4">Back</CustomerBackLink>
           {/* Header */}
           <div className="flex items-start gap-3.5 mb-7">
-            <Link
-              to="/my-bookings"
-              aria-label="Back to My Bookings"
-              className="mt-0.5 w-9 h-9 rounded-full flex items-center justify-center border border-white/15 bg-white/5 text-neutral-200 hover:bg-white/10 hover:text-white transition-colors flex-shrink-0"
-            >
-              <ArrowLeft size={16} />
-            </Link>
             <div>
               <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
                 My Ticket
@@ -253,8 +249,8 @@ export default function DigitalTicketPage() {
                         <p className="flex items-center gap-2">
                           <Film size={13} className="text-[#E50914] flex-shrink-0" />
                           <span>
-                            {formatHallDisplay(ticket.showtime)} &bull;{' '}
-                            <strong className="text-white">{ticket.showtime?.screeningFormat}</strong>
+                            {formatHallDisplay(ticket.showtime)}{' '}
+                            <ScreeningFormatBadge format={ticket.showtime?.screeningFormat} />
                           </span>
                         </p>
                         <p className="flex items-center gap-2">

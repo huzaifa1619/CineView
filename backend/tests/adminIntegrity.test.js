@@ -6,7 +6,7 @@ const { randomUUID } = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { crc32, deflateSync } = require('node:zlib');
+const { crc32, deflateSync, inflateSync } = require('node:zlib');
 const bcrypt = require('bcrypt');
 const request = require('supertest');
 const testUploads = fs.mkdtempSync(path.join(os.tmpdir(), 'cineview-admin-tests-'));
@@ -15,7 +15,10 @@ const { pool } = require('../src/config/db');
 const cinemas = require('../src/services/adminCinemaService');
 const showtimes = require('../src/services/adminShowtimeService');
 const users = require('../src/services/adminUserService');
-const { getAdminReports } = require('../src/services/adminReportService');
+const { getAdminReports, buildReportsCsv } = require('../src/services/adminReportService');
+const { generateAdminReportPdf } = require('../src/services/adminReportPdf');
+const tickets = require('../src/services/ticketService');
+const screeningFormats = require('../../shared/screeningFormats.json');
 const reservations = require('../src/services/reservationService');
 const { getCheckoutSummaryByShowtime, simulatePayment } = require('../src/services/paymentService');
 const { seedShowtimes, CINEMAS, getPakistanDateString } = require('../src/scripts/seedShowtimes');
@@ -74,7 +77,7 @@ async function fixture(t) {
     [name, randomUUID()]
   ));
   cinema = await cinemas.createCinema({ name, city: 'Islamabad', address: 'Test venue' });
-  const hall = await cinemas.createHall({ cinemaId: cinema.id, name, totalRows: 4, totalCols: 4 });
+  const hall = await cinemas.createHall({ cinemaId: cinema.id, name, totalRows: 4, totalCols: 4, supportedFormats: ['2D', '3D'] });
   const layout = await cinemas.getHallLayout(hall.id);
   const start = Date.now() + 86400000;
   const schedule = (minutes = 0) => ({
@@ -99,6 +102,78 @@ test('Layout rebuild accepts explicit aisles, including an empty selection', asy
 const checkout = (user, hold, approved = true) => simulatePayment({
   userId: user.id, reservationId: hold.reservationId, paymentMethod: 'jazzcash', idempotencyKey: randomUUID(),
   paymentDetails: { mobileNumber: approved ? '03000000001' : '03000000002', verificationCode: '123456' },
+});
+
+function pdfText(pdf) {
+  const contents = [];
+  for (const [, stream] of pdf.toString('latin1').matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)) {
+    let decoded;
+    try { decoded = inflateSync(Buffer.from(stream, 'latin1')).toString('latin1'); }
+    catch { continue; }
+    for (const [, words] of decoded.matchAll(/\[([^\]]+)\]\s*TJ/g)) {
+      contents.push([...words.matchAll(/<([\da-f]+)>/gi)].map(([, hex]) => Buffer.from(hex, 'hex').toString('latin1')).join(''));
+    }
+  }
+  return contents;
+}
+
+test('Six hall formats preserve pricing, booked format snapshots, and customer and report output', async (t) => {
+  const { user, cinema, hall, layout, schedule } = await fixture(t);
+  const plainHall = await cinemas.createHall({ cinemaId: cinema.id, name: 'Plain hall', hallType: 'IMAX', totalRows: 4, totalCols: 4 });
+  assert.deepEqual(plainHall.supportedFormats, ['2D']);
+  await pool.query("UPDATE cinema_halls SET supported_formats=ARRAY['IMAX','2D'] WHERE id=$1", [plainHall.id]);
+  const legacyStart = schedule().startTime;
+  const { rows: [legacy] } = await pool.query(
+    "INSERT INTO showtimes (movie_id,hall_id,start_time,end_time,base_price,screening_format) VALUES ($1,$2,$3,$3::timestamptz + interval '90 minutes',1000,'IMAX') RETURNING id",
+    [schedule().movieId, plainHall.id, legacyStart]
+  );
+  await assert.rejects(cinemas.updateHall(plainHall.id, { supportedFormats: ['2D'] }), { statusCode: 409 });
+  assert.equal((await showtimes.updateAdminShowtime(legacy.id, { basePrice: 1000 })).screeningFormat, 'IMAX');
+  await assert.rejects(showtimes.createAdminShowtime({ ...schedule(120), hallId: plainHall.id, screeningFormat: 'IMAX' }), { statusCode: 400 });
+  await showtimes.cancelAdminShowtime(legacy.id);
+  await cinemas.updateHall(plainHall.id, { supportedFormats: ['2D'] });
+  assert.equal((await pool.query('SELECT screening_format FROM showtimes WHERE id=$1', [legacy.id])).rows[0].screening_format, 'IMAX');
+  await assert.rejects(cinemas.updateHall(hall.id, { supportedFormats: [] }), { statusCode: 400 });
+  await assert.rejects(cinemas.updateHall(hall.id, { supportedFormats: ['VIP'] }), { statusCode: 400 });
+  await assert.rejects(showtimes.createAdminShowtime({ ...schedule(), hallId: plainHall.id, screeningFormat: 'IMAX 3D' }), { statusCode: 400 });
+  await cinemas.updateHall(hall.id, { supportedFormats: screeningFormats });
+  const seat = layout.seats.find((entry) => entry.isActive && !entry.isAisle);
+  for (const [index, format] of screeningFormats.entries()) {
+    const slot = schedule(index * 120);
+    const screening = await showtimes.createAdminShowtime({ ...slot, screeningFormat: format.toLowerCase() });
+    assert.equal(screening.screeningFormat, format);
+    await assert.rejects(showtimes.createAdminShowtime({ ...slot, screeningFormat: '2D' }), { statusCode: 409 });
+    await assert.rejects(cinemas.updateHall(hall.id, { supportedFormats: screeningFormats.filter((choice) => choice !== format) }),
+      { statusCode: 409 });
+    const hold = await reservations.createReservation(user.id, screening.id, [seat.id]);
+    const active = await getCheckoutSummaryByShowtime(screening.id, user.id);
+    assert.equal(active.showtime.screeningFormat, format);
+    assert.equal(active.totalAmount, 1000);
+    const { booking } = await checkout(user, hold);
+    const previous = await reservations.getReservation(hold.reservationId, user.id);
+    assert.equal(previous.bookingReference, booking.bookingReference);
+    assert.equal((await checkout(user, hold)).booking.bookingReference, booking.bookingReference);
+    assert.equal(booking.showtime.screeningFormat, format);
+    const ticket = await tickets.getTicketByReference(booking.bookingReference, user.id);
+    assert.equal(ticket.showtime.screeningFormat, format);
+    const token = new URL(ticket.verificationUrl).pathname.split('/').at(-1);
+    assert.equal((await tickets.verifyTicketByToken(token)).screeningFormat, format);
+    await assert.rejects(showtimes.updateAdminShowtime(screening.id, { screeningFormat: '2D' }), { statusCode: 409 });
+    if (format === '4DX 3D') {
+      assert.ok(pdfText(await tickets.generateTicketPdfBuffer(booking.bookingReference, user.id)).includes(format));
+      // The historical snapshot must not depend on a later correction to the live schedule.
+      await pool.query('UPDATE showtimes SET screening_format=$2 WHERE id=$1', [screening.id, '2D']);
+      assert.equal((await tickets.getTicketByReference(booking.bookingReference, user.id)).showtime.screeningFormat, format);
+    }
+  }
+  const report = await getAdminReports({ cinemaId: cinema.id }, { includePdfDetails: true });
+  assert.deepEqual(report.screeningFormats, [...screeningFormats].sort().map((format) => ({ format, count: 1 })));
+  const csv = buildReportsCsv(report);
+  const reportText = pdfText(await generateAdminReportPdf(report, 'Test Administrator'));
+  for (const format of screeningFormats) {
+    assert.ok(csv.includes('Screening Format,' + format + ','));
+    assert.ok(reportText.includes(format));
+  }
 });
 
 test('Concurrent scheduling enforces a 20-minute turnaround and ignores overrides', async (t) => {

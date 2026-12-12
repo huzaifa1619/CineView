@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Film, RotateCcw } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import HeroCarousel from '../components/HeroCarousel';
@@ -7,6 +7,7 @@ import MovieCard from '../components/MovieCard';
 import FindMoviesPanel from '../components/FindMoviesPanel';
 import TrailerModal from '../components/TrailerModal';
 import Footer from '../components/Footer';
+import { returnState } from '../utils/customerNavigation';
 import { useAuth } from '../hooks/useAuth';
 import {
   fetchFeaturedMovies,
@@ -17,6 +18,8 @@ import {
 export default function HomePage() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [params, setParams] = useSearchParams();
 
   const [featured, setFeatured] = useState([]);
   const [nowShowing, setNowShowing] = useState([]);
@@ -26,9 +29,9 @@ export default function HomePage() {
   const [homeError, setHomeError] = useState('');
 
   // Find Movies live filter state
-  const [query, setQuery] = useState('');
-  const [selectedGenre, setSelectedGenre] = useState('all');
-  const [selectedStatus, setSelectedStatus] = useState('all');
+  const query = params.get('q') ?? '';
+  const selectedGenre = params.get('genre') ?? 'all';
+  const selectedStatus = params.get('status') ?? 'all';
   const [filteredMovies, setFilteredMovies] = useState([]);
   const [loadingFilter, setLoadingFilter] = useState(false);
 
@@ -95,13 +98,18 @@ export default function HomePage() {
   }, [query, selectedGenre, selectedStatus, hasActiveFilters]);
 
   function handleBook(movie) {
-    navigate(`/movies/${movie.id}`);
+    navigate(`/movies/${movie.id}`, { state: returnState(location) });
+  }
+
+  function setFilter(key, value) {
+    const next = new URLSearchParams(params);
+    if (value && value !== 'all') next.set(key, value);
+    else next.delete(key);
+    setParams(next, { replace: true });
   }
 
   function handleClearFilters() {
-    setQuery('');
-    setSelectedGenre('all');
-    setSelectedStatus('all');
+    setParams({}, { replace: true });
   }
 
   return (
@@ -207,12 +215,12 @@ export default function HomePage() {
             <div className="lg:col-span-4">
               <FindMoviesPanel
                 query={query}
-                onQueryChange={setQuery}
+                onQueryChange={(value) => setFilter('q', value)}
                 genres={genres}
                 selectedGenre={selectedGenre}
-                onGenreChange={setSelectedGenre}
+                onGenreChange={(value) => setFilter('genre', value)}
                 selectedStatus={selectedStatus}
-                onStatusChange={setSelectedStatus}
+                onStatusChange={(value) => setFilter('status', value)}
                 onClear={handleClearFilters}
                 hasActiveFilters={hasActiveFilters}
               />

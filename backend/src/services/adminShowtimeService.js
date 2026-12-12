@@ -3,6 +3,7 @@ const ApiError = require('../utils/ApiError');
 const { requireCalendarDate, requirePositiveInteger, optionalFilterId, requireQueryString, requireStatusFilter } = require('../utils/adminInput');
 
 const { TURNAROUND_MINUTES, withScreeningTransaction, saveShowtimePrices } = require('./screeningIntegrity');
+const { canonicalFormat } = require('../utils/screeningFormats');
 
 const SHOWTIME_ROWS = `SELECT
        s.id,
@@ -137,7 +138,8 @@ async function listAdminShowtimes({
            AND DATE(start_time AT TIME ZONE 'Asia/Karachi') = (NOW() AT TIME ZONE 'Asia/Karachi')::date
        )::int AS active_today,
        COALESCE(SUM(total_seats) FILTER (WHERE is_active = TRUE AND start_time >= NOW() - INTERVAL '7 days'), 0)::int AS total_seats,
-       COALESCE(SUM(booked_seats) FILTER (WHERE is_active = TRUE AND start_time >= NOW() - INTERVAL '7 days'), 0)::int AS booked_seats
+       COALESCE(SUM(booked_seats) FILTER (WHERE is_active = TRUE AND start_time >= NOW() - INTERVAL '7 days'), 0)::int AS booked_seats,
+       ARRAY(SELECT DISTINCT screening_format FROM showtimes ORDER BY screening_format) AS screening_formats
      FROM st_metrics`
   );
 
@@ -170,6 +172,7 @@ async function listAdminShowtimes({
 
   return {
     showtimes: rowsRes.rows.map(mapShowtime),
+    screeningFormats: st.screening_formats,
     total: countRes.rows[0]?.total ?? 0,
     page: safePage,
     limit: safeLimit,
@@ -191,6 +194,7 @@ async function validateAndComputeShowtime(conn, {
   screeningFormat,
   basePrice,
   excludeShowtimeId = null,
+  original = null,
 }) {
   const mId = Number(movieId);
   const hId = Number(hallId);
@@ -242,12 +246,16 @@ async function validateAndComputeShowtime(conn, {
   const supported = Array.isArray(hall.supported_formats) && hall.supported_formats.length > 0
     ? hall.supported_formats
     : ['2D'];
-  const requestedFormat = screeningFormat ?? supported[0] ?? '2D';
-  const chosenFormat = typeof requestedFormat === 'string' && supported.find((f) => f.toLowerCase() === requestedFormat.trim().toLowerCase());
+  const standardFormats = supported.map(canonicalFormat).filter(Boolean);
+  const unchangedLegacy = original?.hall_id === hId && screeningFormat === original.screening_format &&
+    !canonicalFormat(screeningFormat) && supported.includes(screeningFormat);
+  const requestedFormat = screeningFormat == null ? standardFormats[0] : canonicalFormat(screeningFormat);
+  const chosenFormat = unchangedLegacy ? screeningFormat : standardFormats.find((format) => format === requestedFormat);
   if (!chosenFormat) {
     throw new ApiError(
       400,
-      `Format "${requestedFormat}" is not supported by ${hall.name}. Supported: ${supported.join(', ')}.`
+      standardFormats.length ? `Choose a format supported by ${hall.name}: ${standardFormats.join(', ')}.`
+        : `Configure a supported screening format for ${hall.name} before scheduling.`
     );
   }
 
@@ -329,6 +337,7 @@ async function updateAdminShowtime(id, body) {
       screeningFormat: body.screeningFormat ?? existing.screening_format,
       basePrice: body.basePrice ?? existing.base_price,
       excludeShowtimeId: id,
+      original: existing,
     });
     await client.query(
       'UPDATE showtimes SET movie_id = $1, hall_id = $2, start_time = $3, end_time = $4, ' +

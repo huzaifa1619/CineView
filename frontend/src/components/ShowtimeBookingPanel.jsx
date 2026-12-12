@@ -1,6 +1,7 @@
-import { useState, useEffect, useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Calendar, ChevronDown, Clock, MapPin } from 'lucide-react';
+import ScreeningFormatBadge from './ScreeningFormatBadge';
 import { fetchLocations, fetchCinemas, fetchCinemaById, fetchShowtimes } from '../services/showtimeService';
 import {
   formatReleaseDate,
@@ -22,139 +23,69 @@ function StepHeading({ number, title }) {
   );
 }
 
-export default function ShowtimeBookingPanel({ movie, onContinue, cinemaId, initialDate }) {
-  const days = useMemo(() => getPakistan7DayRange(initialDate), [initialDate]);
+function useScreeningOptions(load, enabled, fallback) {
+  const [result, setResult] = useState(null);
+  useEffect(() => {
+    if (!enabled) return;
+    const controller = new AbortController();
+    load(controller.signal).then((value) => {
+      if (!controller.signal.aborted) setResult({ load, value });
+    }).catch((error) => {
+      if (!controller.signal.aborted) setResult({ load, error: error.message || fallback });
+    });
+    return () => controller.abort();
+  }, [load, enabled, fallback]);
+  const current = enabled && result?.load === load ? result : null;
+  return { value: current?.value, error: current?.error, loading: enabled && !current };
+}
+
+export default function ShowtimeBookingPanel({ movie, onContinue, cinemaId }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const date = params.get('date');
+  const days = useMemo(() => getPakistan7DayRange(date), [date]);
+  const selectedDate = days.some((day) => day.dateStr === date) ? date : days[0]?.dateStr || '';
   const scoped = cinemaId !== null && cinemaId !== undefined;
+  const isComingSoon = movie.status !== 'now_showing';
 
-  const [locations, setLocations] = useState([]);
-  const [selectedLocation, setSelectedLocation] = useState('');
-  const [loadingLocations, setLoadingLocations] = useState(true);
+  const loadLocations = useCallback(async (signal) => scoped
+    ? { cinema: (await fetchCinemaById(cinemaId, { signal })).cinema }
+    : fetchLocations({ signal }), [cinemaId, scoped]);
+  const locationOptions = useScreeningOptions(loadLocations, !isComingSoon,
+    scoped ? 'This cinema is unavailable. Return to Nearby Cinemas to choose another.' : 'Unable to load cinema locations.');
+  const scopedCinema = locationOptions.value?.cinema;
+  const locations = scopedCinema ? [scopedCinema.city] : locationOptions.value?.locations ?? [];
+  const requestedCity = params.get('city');
+  const selectedLocation = locations.includes(requestedCity) ? requestedCity : locations[0] ?? '';
+  const loadingLocations = locationOptions.loading;
 
-  const [cinemas, setCinemas] = useState([]);
-  const [selectedCinemaId, setSelectedCinemaId] = useState(null);
-  const [loadingCinemas, setLoadingCinemas] = useState(false);
+  const loadCinemas = useCallback((signal) => fetchCinemas(selectedLocation, { signal }), [selectedLocation]);
+  const cinemaOptions = useScreeningOptions(loadCinemas, Boolean(!scoped && !isComingSoon && selectedLocation), 'Unable to load cinemas.');
+  const cinemas = scopedCinema ? [scopedCinema] : cinemaOptions.value?.cinemas ?? [];
+  const requestedVenue = params.get('venue');
+  const selectedCinemaId = cinemas.find(({ id }) => String(id) === requestedVenue)?.id ?? cinemas[0]?.id;
+  const loadingCinemas = scoped ? loadingLocations : cinemaOptions.loading;
 
-  const [selectedDate, setSelectedDate] = useState(days.some((day) => day.dateStr === initialDate) ? initialDate : days[0]?.dateStr || '');
+  const loadShowtimes = useCallback((signal) =>
+    fetchShowtimes({ movieId: movie.id, cinemaId: selectedCinemaId, date: selectedDate }, { signal }),
+  [movie.id, selectedCinemaId, selectedDate]);
+  const showtimeOptions = useScreeningOptions(loadShowtimes, Boolean(!isComingSoon && selectedCinemaId && selectedDate),
+    'Unable to load showtimes.');
+  const showtimes = showtimeOptions.value?.showtimes ?? [];
+  const selectedShowtimeId = params.get('showtime');
+  const loadingShowtimes = showtimeOptions.loading;
+  const errorMsg = locationOptions.error || cinemaOptions.error || showtimeOptions.error;
 
-  const [showtimes, setShowtimes] = useState([]);
-  const [selectedShowtimeId, setSelectedShowtimeId] = useState(null);
-  const [loadingShowtimes, setLoadingShowtimes] = useState(false);
-  const [errorMsg, setErrorMsg] = useState('');
-
-  const isComingSoon = movie?.status !== 'now_showing';
-
-  // Load available locations on mount (only for now_showing movies)
-  useEffect(() => {
-    if (isComingSoon) return;
-    let cancelled = false;
-    setLoadingLocations(true);
-    setErrorMsg('');
-
-    if (scoped) {
-      const controller = new AbortController();
-      fetchCinemaById(cinemaId, { signal: controller.signal }).then(({ cinema }) => {
-        if (controller.signal.aborted) return;
-        setLocations([cinema.city]);
-        setSelectedLocation(cinema.city);
-        setCinemas([cinema]);
-        setSelectedCinemaId(cinema.id);
-      }).catch(() => {
-        if (!controller.signal.aborted) setErrorMsg('This cinema is unavailable. Return to Nearby Cinemas to choose another.');
-      }).finally(() => {
-        if (!controller.signal.aborted) setLoadingLocations(false);
-      });
-      return () => controller.abort();
+  function updateSelection(changes) {
+    const next = new URLSearchParams(params);
+    for (const [key, value] of Object.entries(changes)) {
+      if (value == null) next.delete(key);
+      else next.set(key, value);
     }
-
-    fetchLocations()
-      .then((res) => {
-        if (cancelled) return;
-        const locs = res.locations || [];
-        setLocations(locs);
-        if (locs.length > 0) {
-          setSelectedLocation(locs[0]);
-        }
-      })
-      .catch((err) => {
-        if (!cancelled) setErrorMsg(err.message || 'Unable to load cinema locations.');
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingLocations(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [isComingSoon, scoped, cinemaId]);
-
-  // Load cinemas when location changes; reset dependent cinema & showtime
-  useEffect(() => {
-    if (scoped || isComingSoon || !selectedLocation) return;
-    let cancelled = false;
-    setLoadingCinemas(true);
-    setCinemas([]);
-    setSelectedCinemaId(null);
-    setSelectedShowtimeId(null);
-    setShowtimes([]);
-    setErrorMsg('');
-
-    fetchCinemas(selectedLocation)
-      .then((res) => {
-        if (cancelled) return;
-        const list = res.cinemas || [];
-        setCinemas(list);
-        if (list.length > 0) {
-          setSelectedCinemaId(list[0].id);
-        }
-      })
-      .catch((err) => {
-        if (!cancelled) setErrorMsg(err.message || 'Unable to load cinemas.');
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingCinemas(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [isComingSoon, scoped, selectedLocation]);
-
-  // Load showtimes when movie, cinema, or date changes; reset selected showtime
-  useEffect(() => {
-    if (isComingSoon || !movie?.id || !selectedCinemaId || !selectedDate) {
-      setShowtimes([]);
-      setSelectedShowtimeId(null);
-      return;
-    }
-
-    let cancelled = false;
-    setLoadingShowtimes(true);
-    setSelectedShowtimeId(null);
-    setErrorMsg('');
-
-    fetchShowtimes({
-      movieId: movie.id,
-      cinemaId: selectedCinemaId,
-      date: selectedDate,
-    })
-      .then((res) => {
-        if (cancelled) return;
-        setShowtimes(res.showtimes || []);
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setShowtimes([]);
-          setErrorMsg(err.message || 'Unable to load showtimes.');
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingShowtimes(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [isComingSoon, movie?.id, selectedCinemaId, selectedDate]);
+    navigate({ pathname: location.pathname, search: next.toString(), hash: location.hash },
+      { replace: true, state: location.state });
+  }
 
   if (isComingSoon) {
     return (
@@ -205,7 +136,7 @@ export default function ShowtimeBookingPanel({ movie, onContinue, cinemaId, init
     );
   }
 
-  const selectedShowtime = showtimes.find((s) => s.id === selectedShowtimeId) || null;
+  const selectedShowtime = showtimes.find((s) => String(s.id) === selectedShowtimeId) || null;
   const canContinue = Boolean(
     selectedLocation && selectedCinemaId && selectedDate && selectedShowtime
   );
@@ -260,7 +191,7 @@ export default function ShowtimeBookingPanel({ movie, onContinue, cinemaId, init
             aria-label="Select Location"
             value={selectedLocation}
             disabled={scoped || loadingLocations || locations.length === 0}
-            onChange={(e) => setSelectedLocation(e.target.value)}
+            onChange={(e) => updateSelection({ city: e.target.value, venue: null, showtime: null })}
             className="w-full appearance-none rounded-xl px-4 py-3 pr-10 text-sm font-medium text-white border outline-none transition-colors focus:border-[#E50914] disabled:opacity-60"
             style={{
               background: 'rgba(255, 255, 255, 0.05)',
@@ -311,7 +242,7 @@ export default function ShowtimeBookingPanel({ movie, onContinue, cinemaId, init
                 <button
                   key={cinema.id}
                   type="button"
-                  onClick={() => setSelectedCinemaId(cinema.id)}
+                  onClick={() => !active && updateSelection({ city: selectedLocation, venue: cinema.id, showtime: null })}
                   disabled={scoped}
                   aria-pressed={active}
                   className="text-left rounded-xl p-3.5 border transition-all flex items-start gap-3"
@@ -358,8 +289,7 @@ export default function ShowtimeBookingPanel({ movie, onContinue, cinemaId, init
                 type="button"
                 onClick={() => {
                   if (day.dateStr === selectedDate) return;
-                  setSelectedShowtimeId(null);
-                  setSelectedDate(day.dateStr);
+                  updateSelection({ date: day.dateStr, showtime: null });
                 }}
                 aria-pressed={active}
                 data-date={day.dateStr}
@@ -411,12 +341,12 @@ export default function ShowtimeBookingPanel({ movie, onContinue, cinemaId, init
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
             {showtimes.map((st) => {
-              const active = st.id === selectedShowtimeId;
+              const active = String(st.id) === selectedShowtimeId;
               return (
                 <button
                   key={st.id}
                   type="button"
-                  onClick={() => setSelectedShowtimeId(st.id)}
+                  onClick={() => updateSelection({ city: selectedLocation, venue: selectedCinemaId, date: selectedDate, showtime: st.id })}
                   aria-pressed={active}
                   data-showtime-id={st.id}
                   className="rounded-xl py-3 px-3 text-center border transition-all"
@@ -432,12 +362,7 @@ export default function ShowtimeBookingPanel({ movie, onContinue, cinemaId, init
                   <span className="block text-[11px] mt-0.5 truncate" style={{ color: '#A3A3A3' }}>
                     {st.hallName}
                   </span>
-                  <span
-                    className="block text-[11px] font-medium mt-0.5 truncate"
-                    style={{ color: '#A3A3A3' }}
-                  >
-                    {st.screeningFormat ?? st.hallType}
-                  </span>
+                  <span className="mt-1 block"><ScreeningFormatBadge format={st.screeningFormat} /></span>
                 </button>
               );
             })}
@@ -452,7 +377,7 @@ export default function ShowtimeBookingPanel({ movie, onContinue, cinemaId, init
             <span>
               Selected:{' '}
               <strong className="text-white">{formatShowtimeTime(selectedShowtime.startTime)}</strong>{' '}
-              &bull; {selectedShowtime.hallName} &bull; {selectedShowtime.screeningFormat ?? selectedShowtime.hallType}
+              &bull; {selectedShowtime.hallName} <ScreeningFormatBadge format={selectedShowtime.screeningFormat} />
             </span>
           ) : (
             <span>Select a location, cinema, date, and showtime to continue.</span>

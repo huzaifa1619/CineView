@@ -45,6 +45,8 @@ async function getReservation(reservationId, userId, conn = db) {
   const resRes = await conn.query(
     `SELECT sr.id, sr.user_id, sr.showtime_id, sr.status, sr.expires_at, sr.created_at,
             s.start_time, s.end_time, s.screening_format,
+            (SELECT b.booking_reference FROM bookings b WHERE b.reservation_id = sr.id AND b.user_id = sr.user_id)
+              AS booking_reference,
             ch.name AS hall_name, ch.hall_type,
             c.name  AS cinema_name, c.city AS cinema_city,
             m.id    AS movie_id, m.title AS movie_title,
@@ -109,6 +111,7 @@ async function getReservation(reservationId, userId, conn = db) {
     expiresAt: res.expires_at,
     createdAt: res.created_at,
     totalAmount,
+    ...(res.status === 'confirmed' ? { bookingReference: res.booking_reference } : {}),
     seats,
     showtime: {
       startTime: res.start_time,

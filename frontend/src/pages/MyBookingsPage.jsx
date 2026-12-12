@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Armchair,
   ArrowRight,
@@ -19,6 +19,8 @@ import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import MovieImage from '../components/MovieImage';
 import BookingCancellation from '../components/BookingCancellation';
+import ScreeningFormatBadge from '../components/ScreeningFormatBadge';
+import { returnState } from '../utils/customerNavigation';
 import cinemaBg from '../assets/cinema-bg.jpg';
 import { useAuth } from '../hooks/useAuth';
 import { fetchMyBookings } from '../services/ticketService';
@@ -36,10 +38,14 @@ function formatHallDisplay(showtime) {
 export default function MyBookingsPage() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [params, setParams] = useSearchParams();
 
   const [bookings, setBookings] = useState([]);
   const [counts, setCounts] = useState({ upcoming: 0, past: 0, all: 0 });
-  const [activeTab, setActiveTab] = useState('upcoming');
+  const requestedTab = params.get('view');
+  const activeTab = requestedTab === 'past' || requestedTab === 'all' ? requestedTab : 'upcoming';
+  const setActiveTab = (tab) => setParams(tab === 'upcoming' ? {} : { view: tab }, { replace: true });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -303,9 +309,9 @@ export default function MyBookingsPage() {
                               <p className="flex items-center gap-1.5">
                                 <MapPin size={12} className="text-[#E50914] flex-shrink-0" />
                                 <span className="truncate">
-                                  {booking.showtime?.cinemaName} &bull; {formatHallDisplay(booking.showtime)} &bull;{' '}
-                                  {booking.showtime?.screeningFormat}
+                                  {booking.showtime?.cinemaName} &bull; {formatHallDisplay(booking.showtime)}
                                 </span>
+                                <ScreeningFormatBadge format={booking.showtime?.screeningFormat} />
                               </p>
                               <p className="flex items-center gap-1.5">
                                 <Calendar size={12} className="text-[#E50914] flex-shrink-0" />
@@ -371,12 +377,14 @@ export default function MyBookingsPage() {
 
                           {booking.status === 'confirmed' && <Link
                             to={`/tickets/${booking.bookingReference}`}
+                            state={returnState(location)}
                             className="w-full sm:w-auto md:w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold cv-btn-primary"
                           >
                             View Ticket
                             <ArrowRight size={14} />
                           </Link>}
-                          <Link to={`/booking-confirmation/${booking.bookingReference}`} className="text-xs text-neutral-300 underline-offset-4 hover:underline">Booking Details</Link>
+                          <Link to={`/booking-confirmation/${booking.bookingReference}`} state={returnState(location)}
+                            className="text-xs text-neutral-300 underline-offset-4 hover:underline">Booking Details</Link>
                           <BookingCancellation booking={booking} onCancelled={(result) => {
                             setBookings((items) => items.map((item) => item.id === booking.id
                               ? { ...item, status: result.status, cancellation: result.cancellation } : item));

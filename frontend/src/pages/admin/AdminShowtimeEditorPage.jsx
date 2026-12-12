@@ -6,6 +6,7 @@ import { AdminFormActions, AdminNotice, formatDatePkt, formatPkr, formatTimePkt 
 import { useToasts } from '../../components/Toasts';
 import { AdminField, AdminQueryState, AdminSelect, AdminStatus, control, pktDate, useAdminQuery } from '../../components/admin/AdminWorkspace';
 import { createAdminShowtime, fetchAdminSchedulingOptions, fetchAdminShowtime, updateAdminShowtime } from '../../services/adminService';
+import screeningFormats from '../../../../shared/screeningFormats.json';
 
 const parent = { to: '/admin/showtimes', label: 'Showtimes' };
 const timeInput = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Karachi', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -14,6 +15,12 @@ const defaults = [
   { slug: 'premium', name: 'Premium', price: 1500 },
   { slug: 'vip', name: 'VIP', price: 2000 },
 ];
+
+function availableFormats(hall, initial) {
+  const supported = hall?.supportedFormats ?? [];
+  return supported.filter((format) => screeningFormats.includes(format) ||
+    (initial?.hallId === hall?.id && initial?.screeningFormat === format));
+}
 
 function ShowtimeForm({ initial, lookups, date }) {
   const { movies, cinemas, halls } = lookups;
@@ -34,7 +41,7 @@ function ShowtimeForm({ initial, lookups, date }) {
   const hall = halls.find((item) => String(item.id) === form.hallId);
   const cinema = cinemas.find((item) => String(item.id) === form.cinemaId);
   const movie = movies.find((item) => String(item.id) === form.movieId);
-  const formats = hall?.supportedFormats?.length ? hall.supportedFormats : hall ? ['2D'] : [];
+  const formats = availableFormats(hall, initial);
   const sameHall = Boolean(initial && initial.hallId === hall?.id);
   const hallPrices = hall?.categoryPrices?.length ? hall.categoryPrices : defaults;
   const prices = sameHall && initial.categoryPrices?.length ? initial.categoryPrices : hallPrices;
@@ -84,7 +91,7 @@ function ShowtimeForm({ initial, lookups, date }) {
               <AdminSelect label="Hall" required disabled={!form.cinemaId} value={form.hallId}
                 onChange={(hallId) => {
                   const selected = halls.find(({ id }) => String(id) === hallId);
-                  update({ hallId, screeningFormat: selected ? selected.supportedFormats?.[0] || '2D' : '' });
+                  update({ hallId, screeningFormat: availableFormats(selected, initial)[0] ?? '' });
                 }} options={ [['', 'Select a hall'], ...halls.filter((item) => String(item.cinemaId) === form.cinemaId
                   && (item.isActive || item.id === initial?.hallId)).map(({ id, name }) => [id, name])] } />
             </div>

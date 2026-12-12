@@ -5,6 +5,7 @@ import AdminLayout from '../../components/admin/AdminLayout';
 import { AdminButton, AdminEmpty, AdminKpiCard, AdminNotice, AdminSectionHeading, formatDatePkt } from '../../components/admin/AdminUi';
 import { AdminOperationHeading } from '../../components/admin/AdminEditor';
 import { useToasts } from '../../components/Toasts';
+import ScreeningFormatBadge from '../../components/ScreeningFormatBadge';
 import { DonutChart, HallOccupancyBarChart, TrendAreaChart } from '../../components/admin/AdminCharts';
 import { AdminField, AdminMovieCell, AdminQueryState, AdminSelect, AdminTable, control, filtersPanel, pktDate, shiftDate, useAdminQuery } from '../../components/admin/AdminWorkspace';
 import { downloadAdminReport, fetchAdminCinemas, fetchAdminMovieOptions, fetchAdminReports } from '../../services/adminService';
@@ -167,6 +168,14 @@ export default function AdminReportsPage() {
             ]} />
         </section>
       </div>
+      <section className="admin-dashboard-panel min-w-0">
+        <h2 className="admin-section-heading mb-3">Confirmed bookings by screening format</h2>
+        {report.screeningFormats?.length ? <ul className="flex flex-wrap gap-3">
+          {report.screeningFormats.map(({ format, count }) => <li key={format} className="flex items-center gap-2 rounded-lg border border-white/10 px-2.5 py-1.5 text-sm">
+            <ScreeningFormatBadge format={format} /><span>{number(count)}</span>
+          </li>)}
+        </ul> : <p className="text-sm text-zinc-400">No confirmed bookings match this period.</p>}
+      </section>
       <div className="grid min-w-0 gap-4 xl:grid-cols-2">
         <section className="min-w-0"><h2 className="mb-2 font-semibold">Top movies by confirmed bookings</h2><AdminTable minWidth="23rem" rows={report.topMovies} empty="No movie performance data matches this report." columns={[
           ['Movie', (row) => <AdminMovieCell title={row.title} poster={row.posterPath} />], ['Bookings', (row) => number(row.bookings), '4.5rem'], ['Tickets', (row) => number(row.tickets), '3.5rem'], ['Net revenue', (row) => formatPkr(row.revenue), '6.25rem'], ['Occupancy', (row) => formatOccupancy(row.occupancy), '6rem'],

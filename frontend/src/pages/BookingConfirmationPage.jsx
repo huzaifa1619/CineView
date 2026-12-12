@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import {
   Armchair,
   ArrowLeft,
@@ -18,6 +18,9 @@ import {
 import { useToasts } from '../components/Toasts';
 import Navbar from '../components/Navbar';
 import BookingCancellation from '../components/BookingCancellation';
+import CustomerBackLink from '../components/CustomerBackLink';
+import ScreeningFormatBadge from '../components/ScreeningFormatBadge';
+import { returnState } from '../utils/customerNavigation';
 import Footer from '../components/Footer';
 import MovieImage from '../components/MovieImage';
 import { EasypaisaLogo, JazzCashLogo } from '../components/PaymentLogos';
@@ -43,6 +46,7 @@ function formatMethodLabel(method) {
 }
 
 export default function BookingConfirmationPage() {
+  const location = useLocation();
   const { notify } = useToasts();
   const { bookingReference } = useParams();
   const [booking, setBooking] = useState(null);
@@ -125,6 +129,9 @@ export default function BookingConfirmationPage() {
 
       <main className="relative z-10 flex-1 pt-28 sm:pt-32 pb-16">
         <div className="max-w-4xl mx-auto px-4 sm:px-6">
+          <CustomerBackLink fallback="/my-bookings" accept={(path) => path === '/my-bookings'} className="mb-4">
+            Back to My Bookings
+          </CustomerBackLink>
           {loading ? (
             <div className="h-96 rounded-2xl bg-white/5 border border-white/10 animate-pulse" />
           ) : error || !booking ? (
@@ -226,7 +233,8 @@ export default function BookingConfirmationPage() {
                           <p className="flex items-center gap-2">
                             <MapPin size={14} className="text-[#E50914] flex-shrink-0" />
                             <span>
-                              {booking.showtime?.cinemaName} &bull; {formatHallLabel(booking.showtime)}
+                              {booking.showtime?.cinemaName} &bull; {formatHallLabel(booking.showtime)}{' '}
+                              <ScreeningFormatBadge format={booking.showtime?.screeningFormat} />
                             </span>
                           </p>
                           <p className="flex items-center gap-2">
@@ -371,6 +379,7 @@ export default function BookingConfirmationPage() {
                   {!cancelled && <>
                   <Link
                     to={`/tickets/${booking.bookingReference}`}
+                    state={returnState(location)}
                     className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3 rounded-xl text-sm font-bold cv-btn-primary"
                   >
                     <Ticket size={16} />

@@ -216,7 +216,7 @@ try {
   await goCinema(selected.id);
   await page.click(enabled);
   await page.click('button[aria-label="Find Nearby Cinemas"]');
-  await page.type('input[aria-label="Search cinema or city"]', city);
+  assert.equal(await page.$eval('input[aria-label="Search cinema or city"]', (input) => input.value), city);
   await clickText(page, '[role="dialog"] button', 'Use current location');
   await page.waitForFunction(() => document.querySelector('[aria-label="Cinema results"] article')?.innerText.includes('Nearest'));
   const nearest = await page.$eval('[aria-label="Cinema results"] article', (node) => node.innerText);

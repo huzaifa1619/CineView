@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   Calendar,
@@ -18,6 +18,9 @@ import MovieImage from '../components/MovieImage';
 import SeatMap from '../components/SeatMap';
 import SeatLegend from '../components/SeatLegend';
 import BookingSummaryPanel from '../components/BookingSummaryPanel';
+import CustomerBackLink from '../components/CustomerBackLink';
+import ScreeningFormatBadge from '../components/ScreeningFormatBadge';
+import { returnState } from '../utils/customerNavigation';
 import AuditoriumPreview from '../components/auditorium/AuditoriumPreview';
 import { fetchShowtimeById } from '../services/showtimeService';
 import {
@@ -31,6 +34,14 @@ import { formatShowtimeDate, formatShowtimeTime } from '../utils/formatters';
 
 const MAX_SEATS = 6;
 const POLL_INTERVAL_MS = 5000;
+const pktDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi' });
+
+function getActiveHold(response) {
+  const hold = response.activeReservation;
+  if (!hold || !(Date.parse(hold.expiresAt) > Date.now())) return null;
+  return hold.seatIds.length >= 1 && hold.seatIds.length <= MAX_SEATS &&
+    hold.seatIds.every((id) => response.seats.some((seat) => seat.id === id && seat.status === 'mine')) ? hold : null;
+}
 
 function BookingSteps({ currentStep = 2 }) {
   const steps = [
@@ -71,10 +82,15 @@ function BookingSteps({ currentStep = 2 }) {
 }
 
 export default function SeatSelectionPage() {
-  const { notify, clear } = useToasts();
   const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
   const showtimeId = searchParams.get('showtimeId');
+  return <SeatSelection key={showtimeId} showtimeId={showtimeId} />;
+}
+
+function SeatSelection({ showtimeId }) {
+  const { notify, clear } = useToasts();
+  const navigate = useNavigate();
+  const location = useLocation();
 
   const [showtime, setShowtime] = useState(null);
   const [seats, setSeats] = useState([]);
@@ -116,7 +132,7 @@ export default function SeatSelectionPage() {
       setSeats(seatRes.seats || []);
       setCategories(seatRes.categories || []);
       setHallLayout(seatRes.layout);
-      setReservation(seatRes.activeReservation || null);
+      setReservation(getActiveHold(seatRes));
     } catch (err) {
       if (!isMountedRef.current) return;
       setError(err.message || 'Unable to load seat layout for this showtime.');
@@ -138,8 +154,7 @@ export default function SeatSelectionPage() {
       setSeats(seatRes.seats || []);
       setCategories(seatRes.categories || []);
       setHallLayout(seatRes.layout);
-      const hold = seatRes.activeReservation;
-      setReservation(hold && Date.parse(hold.expiresAt) > Date.now() ? hold : null);
+      setReservation(getActiveHold(seatRes));
       return seatRes;
     } catch {
       // Silent background poll failure; user can still interact or retry
@@ -287,12 +302,16 @@ export default function SeatSelectionPage() {
         !hold.seatIds.every((id) => selectedSeatIds.has(id) && current.seats.some((seat) => seat.id === id && seat.status === 'mine'))) {
         seatNotice('Your selected seats changed. Review your seats before continuing.');
       } else {
-        navigate(`/checkout?reservationId=${hold.id}`);
+        navigate(`/checkout?reservationId=${hold.id}`, { state: returnState(location) });
       }
     } finally {
       finishMutation();
     }
   };
+
+  const movieFallback = showtime?.movie?.id ? `/movies/${showtime.movie.id}?${new URLSearchParams({
+    cinemaId: showtime.cinema.id, date: pktDate.format(new Date(showtime.startTime)), showtime: showtime.id,
+  })}#book-tickets` : '/movies';
 
   return (
     <div className="min-h-screen flex flex-col bg-[#080808]">
@@ -302,6 +321,7 @@ export default function SeatSelectionPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 md:px-10">
           {/* Top Breadcrumb + Progress */}
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-5">
+            <CustomerBackLink fallback={movieFallback} accept={(path) => /^\/movies\/\d+$/.test(path)}>Back to Showtimes</CustomerBackLink>
             <nav
               aria-label="Breadcrumb"
               className="flex flex-wrap items-center gap-2 text-xs"
@@ -419,6 +439,7 @@ export default function SeatSelectionPage() {
                           ? `${showtime.hall.name} (${showtime.hall.hallType})`
                           : showtime.hall?.name}
                       </span>
+                      <ScreeningFormatBadge format={showtime.hall?.screeningFormat} />
                     </div>
                   </div>
                 </div>

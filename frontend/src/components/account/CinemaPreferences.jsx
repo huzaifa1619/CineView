@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Building2, Check, MapPin, Trash2 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { usePreferredCinema } from '../../hooks/usePreferredCinema';
 import { fetchCinemaById, fetchCinemas } from '../../services/showtimeService';
 import { AccountButton, AccountDialog, AccountError, SectionHeading } from './AccountControls';
+import { returnState } from '../../utils/customerNavigation';
 
 function CinemaArtwork({ cinema }) {
   const [missing, setMissing] = useState(false);
@@ -58,6 +59,7 @@ function CinemaChooser({ close, preferred }) {
 }
 
 export default function CinemaPreferences({ browse }) {
+  const location = useLocation();
   const preferred = usePreferredCinema();
   const { preferredId, error, disabled, retry, setPreferredId } = preferred;
   const [result, setResult] = useState(null);
@@ -87,7 +89,7 @@ export default function CinemaPreferences({ browse }) {
         {!current.missing && <AccountButton onClick={() => { setResult(null); setAttempt(attempt + 1); }}>Retry cinema details</AccountButton>}</>}
       {current?.cinema && <article className="account-preferred">
         <span className="account-preferred-image"><CinemaArtwork key={preferredId} cinema={current.cinema} /></span>
-        <div><Link className="account-preferred-title" to={'/cinemas/' + preferredId}>{current.cinema.name}</Link>
+        <div><Link className="account-preferred-title" to={'/cinemas/' + preferredId} state={returnState(location)}>{current.cinema.name}</Link>
           <p className="account-muted">{[current.cinema.address, current.cinema.city].filter(Boolean).join(' · ')}</p>
           {!!current.cinema.facilities?.length && <ul className="account-facilities">
             {current.cinema.facilities.map((facility) => <li key={facility}>{facility}</li>)}

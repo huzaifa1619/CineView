@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import {
   AlertTriangle,
   Armchair,
@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   Clock,
   Film,
-  Home,
   MapPin,
   ShieldAlert,
   ShieldCheck,
@@ -18,6 +17,8 @@ import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import cinemaBg from '../assets/cinema-bg.jpg';
 import { verifyTicketToken } from '../services/ticketService';
+import ScreeningFormatBadge from '../components/ScreeningFormatBadge';
+import CustomerBackLink from '../components/CustomerBackLink';
 import { formatShowtimeDate, formatShowtimeTime } from '../utils/formatters';
 
 function formatHallDisplay(v) {
@@ -117,6 +118,8 @@ export default function VerifyTicketPage() {
 
       <main className="relative z-10 flex-1 pt-24 pb-16 flex items-center">
         <div className="w-full max-w-lg mx-auto px-4 sm:px-6">
+          <CustomerBackLink fallback="/" accept={(path) => path === '/' || path === '/movies' || path.startsWith('/tickets/')}
+            className="mb-4">Back to CineView</CustomerBackLink>
           {loading ? (
             <div className="h-80 rounded-2xl bg-white/5 border border-white/10 animate-pulse" />
           ) : (
@@ -179,7 +182,8 @@ export default function VerifyTicketPage() {
                       Cinema &amp; Hall
                     </span>
                     <span className="text-neutral-200 text-right">
-                      {verification.cinemaName} &bull; {formatHallDisplay(verification)}
+                      {verification.cinemaName} &bull; {formatHallDisplay(verification)}{' '}
+                      <ScreeningFormatBadge format={verification.screeningFormat} />
                     </span>
                   </div>
 
@@ -220,15 +224,6 @@ export default function VerifyTicketPage() {
                 </div>
               )}
 
-              <div className="flex justify-center pt-1">
-                <Link
-                  to="/"
-                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-xs font-bold cv-btn-primary"
-                >
-                  <Home size={14} />
-                  Back to CineView
-                </Link>
-              </div>
             </section>
           )}
         </div>

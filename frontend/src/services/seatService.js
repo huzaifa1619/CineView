@@ -11,8 +11,8 @@ export async function createReservation(showtimeId, seatIds) {
   });
 }
 
-export async function getReservation(reservationId) {
-  return apiRequest(`/reservations/${reservationId}`);
+export async function getReservation(reservationId, { signal } = {}) {
+  return apiRequest(`/reservations/${encodeURIComponent(reservationId)}`, { signal });
 }
 
 export async function addSeatsToReservation(reservationId, seatIds) {

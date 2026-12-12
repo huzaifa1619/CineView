@@ -4,6 +4,15 @@ import { Link, useLocation } from 'react-router-dom';
 import { fetchCinemas } from '../services/showtimeService';
 import { cinemaDistanceKm } from '../utils/cinemaDistance';
 import { usePreferredCinema } from '../hooks/usePreferredCinema';
+import { returnState } from '../utils/customerNavigation';
+
+const filterKey = 'cv:nearby-filters';
+function readFilters() {
+  try {
+    const filters = JSON.parse(sessionStorage.getItem(filterKey) || '{}');
+    return { query: typeof filters.query === 'string' ? filters.query : '', city: typeof filters.city === 'string' ? filters.city : '' };
+  } catch { return { query: '', city: '' }; }
+}
 
 const locationMessages = {
   idle: 'Use your location or choose a city.',
@@ -97,7 +106,7 @@ function CinemaImage({ cinema }) {
 }
 
 export default function NearbyCinemas({ onOpen, openHandle }) {
-  const { pathname, search } = useLocation();
+  const location = useLocation();
   const { preferredId, discardUnavailableGuestPreference } = usePreferredCinema();
   const id = useId();
   const trigger = useRef(null);
@@ -110,8 +119,13 @@ export default function NearbyCinemas({ onOpen, openHandle }) {
   const [loadError, setLoadError] = useState('');
   const [position, setPosition] = useState(null);
   const [locationStatus, setLocationStatus] = useState('idle');
-  const [query, setQuery] = useState('');
-  const [city, setCity] = useState('');
+  const [filters, setFilters] = useState(readFilters);
+  const { query, city } = filters;
+  const setQuery = (value) => setFilters((current) => ({ ...current, query: value }));
+  const setCity = (value) => setFilters((current) => ({ ...current, city: value }));
+  useEffect(() => {
+    try { sessionStorage.setItem(filterKey, JSON.stringify(filters)); } catch { /* Keep filters in this component. */ }
+  }, [filters]);
 
   const cities = useMemo(() => [...new Set((catalog ?? []).map((cinema) => cinema.city))]
     .sort((a, b) => a.localeCompare(b)), [catalog]);
@@ -174,8 +188,10 @@ export default function NearbyCinemas({ onOpen, openHandle }) {
   }, []);
 
   useEffect(() => {
-    if (catalog) discardUnavailableGuestPreference((saved) => !catalog.some((cinema) => cinema.id === saved));
-  }, [catalog, discardUnavailableGuestPreference]);
+    if (!catalog) return;
+    discardUnavailableGuestPreference((saved) => !catalog.some((cinema) => cinema.id === saved));
+    if (city && !cities.includes(city)) setFilters((current) => ({ ...current, city: '' }));
+  }, [catalog, cities, city, discardUnavailableGuestPreference]);
 
   async function loadCinemas() {
     if (listPending.current) return;
@@ -287,7 +303,7 @@ export default function NearbyCinemas({ onOpen, openHandle }) {
                 </div>
                 <p className="mt-0.5 text-xs text-neutral-300">{cinema.city}{distance !== null && <span className="ml-2 font-semibold text-red-200">{distanceFormat.format(distance)} km</span>}</p>
                 <p className="mt-1 break-words text-xs leading-relaxed text-neutral-300">{cinema.address}</p>
-                <Link to={`/cinemas/${cinema.id}`} state={{ from: pathname + search }} onClick={close}
+                <Link to={`/cinemas/${cinema.id}`} state={returnState(location)} onClick={close}
                   className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg border border-red-400/30 bg-red-950/45 px-2.5 py-1 text-xs font-semibold text-red-100 hover:bg-red-950">
                   View Cinema <ArrowRight size={13} aria-hidden="true" />
                 </Link>

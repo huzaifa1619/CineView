@@ -1,12 +1,14 @@
 import { useEffect, useId, useState } from 'react';
 import { Clapperboard } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { returnState } from '../utils/customerNavigation';
 import MovieCard from './MovieCard';
 import { fetchCinemaMovies } from '../services/showtimeService';
 
 export default function CinemaNowShowing({ cinemaId }) {
   const id = useId();
   const navigate = useNavigate();
+  const location = useLocation();
   const [movies, setMovies] = useState(null);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -33,7 +35,8 @@ export default function CinemaNowShowing({ cinemaId }) {
           {movies.map((movie) => {
             const params = new URLSearchParams({ cinemaId: String(cinemaId), date: movie.firstShowtimeDate });
             const target = `/movies/${movie.id}?${params}#book-tickets`;
-            return <MovieCard key={movie.id} movie={movie} cinemaBookingPath={target} onBook={() => navigate(target)} />;
+            return <MovieCard key={movie.id} movie={movie} cinemaBookingPath={target}
+              onBook={() => navigate(target, { state: returnState(location) })} />;
           })}
         </div>}
   </section>;

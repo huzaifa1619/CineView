@@ -1,6 +1,7 @@
 const { pool } = require('../config/db');
 const env = require('../config/env');
 const { TURNAROUND_MINUTES, DEFAULT_CATEGORY_PRICES, CONFIGURED_HALL_PRICE, lockScreeningWrites, saveShowtimePrices } = require('../services/screeningIntegrity');
+const { canonicalFormat } = require('../utils/screeningFormats');
 
 const CINEMAS = [
   // Islamabad
@@ -112,8 +113,7 @@ async function seedShowtimes(externalPool = pool) {
           `INSERT INTO cinema_halls (cinema_id, name, total_rows, total_cols, hall_type, is_active, supported_formats)
            VALUES ($1, $2, $3, $4, $5, TRUE, $6)
            ON CONFLICT (cinema_id, LOWER(name)) DO NOTHING`,
-          [cinemaId, h.name, h.totalRows, h.totalCols, h.hallType,
-            h.hallType === 'Standard' ? ['2D', '3D'] : [h.hallType, '2D']]
+          [cinemaId, h.name, h.totalRows, h.totalCols, h.hallType, ['2D']]
         );
         const { rows: [hall] } = await client.query(
           `SELECT h.id, h.is_active, h.supported_formats, hcp.price FROM cinema_halls h
@@ -122,7 +122,8 @@ async function seedShowtimes(externalPool = pool) {
            WHERE h.cinema_id = $1 AND LOWER(h.name) = LOWER($2)`,
           [cinemaId, h.name, 'standard']
         );
-        if (hall.is_active) seededHalls.push({ ...hall, hallIdxInCinema: hIdx });
+        const format = hall.supported_formats.map(canonicalFormat).find(Boolean);
+        if (hall.is_active && format) seededHalls.push({ ...hall, format, hallIdxInCinema: hIdx });
       }
     }
 
@@ -164,7 +165,7 @@ async function seedShowtimes(externalPool = pool) {
              )
              RETURNING id`,
             [movie.id, hall.id, startDate.toISOString(), endDate.toISOString(), ticketPrice,
-              hall.supported_formats[0] ?? '2D', TURNAROUND_MINUTES]
+              hall.format, TURNAROUND_MINUTES]
           );
           if (insertRes.rowCount > 0) {
             await saveShowtimePrices(client, insertRes.rows[0].id, hall.id, ticketPrice);

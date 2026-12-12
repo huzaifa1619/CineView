@@ -208,7 +208,10 @@ try {
   assert.deepEqual(guest.counts(), [1, 0]);
   assert.equal(guest.apiRequests.length, requestCountBeforeLocation);
   assert.deepEqual(guest.assets.filter((path) => deferredAsset.test(path)), []);
-  assert.deepEqual(await page.evaluate(() => [Object.keys(localStorage), Object.keys(sessionStorage)]), [[], []]);
+  assert.deepEqual(await page.evaluate(() => ({
+    persistent: Object.keys(localStorage),
+    session: Object.fromEntries(Object.entries(sessionStorage).map(([key, value]) => [key, JSON.parse(value)])),
+  })), { persistent: [], session: { 'cv:nearby-filters': { query: '', city: 'Demo City' } } });
   await page.click(`${panel} a[href="/cinemas/1"]`);
   await textIn(page, 'main', 'Loading cinema details');
   await textIn(page, 'main', 'Lift');

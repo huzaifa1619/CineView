@@ -1,6 +1,7 @@
 import { createContext, useState, useEffect, useCallback, useRef } from 'react';
 import { fetchCurrentUser, logoutUser } from '../services/authService';
 import { useToasts } from '../components/Toasts';
+import { clearCheckoutAttempts } from '../utils/checkoutAttempt';
 
 export const AuthContext = createContext(null);
 
@@ -33,10 +34,12 @@ export function AuthProvider({ children }) {
     authChannel.current = channel;
     if (channel) channel.onmessage = ({ data }) => {
       if (data === 'logout') {
+        clearCheckoutAttempts();
         reset();
         changeSession(null);
       }
       if (data === 'refresh') {
+        clearCheckoutAttempts();
         reset();
         verifySession();
       }
@@ -50,12 +53,14 @@ export function AuthProvider({ children }) {
   }, [changeSession, isCurrentSession, reset]);
 
   const login = useCallback((user) => {
+    clearCheckoutAttempts();
     reset();
     changeSession(user);
     authChannel.current?.postMessage('refresh');
   }, [changeSession, reset]);
 
   const logout = useCallback(async () => {
+    clearCheckoutAttempts();
     reset();
     changeSession(null);
     authChannel.current?.postMessage('logout');
@@ -77,6 +82,7 @@ export function AuthProvider({ children }) {
 
   const endSession = useCallback((expectedSession) => {
     if (!isCurrentSession(expectedSession)) return;
+    clearCheckoutAttempts();
     reset();
     changeSession(null);
     authChannel.current?.postMessage('logout');

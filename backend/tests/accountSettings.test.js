@@ -480,7 +480,7 @@ test('Eligibility conservatively blocks unresolved payments and incomplete refun
     assert.equal((await eligibility(conn, user.id)).pendingTransactions, true);
     await conn.query('DELETE FROM payments');
     await conn.query(
-      "INSERT INTO bookings (id,booking_reference,user_id,showtime_id,reservation_id,total_amount,booking_status,ticket_token,cinema_name,cinema_city,cinema_address,cancelled_at) VALUES (1,'TEST',$1,1,1,1000,'cancelled','placeholder','Fixture','City','Address',NOW())",
+      "INSERT INTO bookings (id,booking_reference,user_id,showtime_id,reservation_id,total_amount,booking_status,ticket_token,cinema_name,cinema_city,cinema_address,screening_format,cancelled_at) VALUES (1,'TEST',$1,1,1,1000,'cancelled','placeholder','Fixture','City','Address','2D',NOW())",
       [user.id]
     );
     assert.equal((await eligibility(conn, user.id)).pendingTransactions, true);

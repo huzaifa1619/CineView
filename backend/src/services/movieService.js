@@ -146,9 +146,10 @@ async function listFeaturedMovies() {
 
 async function listMoviesAtCinema(cinemaId) {
   const { rows } = await db.query(
-    `${movieSelect(", TO_CHAR(upcoming.starts_at AT TIME ZONE 'Asia/Karachi', 'YYYY-MM-DD') AS first_showtime_date")}
+    `${movieSelect(", TO_CHAR(upcoming.starts_at AT TIME ZONE 'Asia/Karachi', 'YYYY-MM-DD') AS first_showtime_date, upcoming.formats")}
      JOIN (
-       SELECT s.movie_id, MIN(s.start_time) AS starts_at
+       SELECT s.movie_id, MIN(s.start_time) AS starts_at,
+              ARRAY_AGG(DISTINCT s.screening_format ORDER BY s.screening_format) AS formats
        FROM showtimes s
        JOIN cinema_halls h ON h.id = s.hall_id
        JOIN cinemas c ON c.id = h.cinema_id
@@ -156,11 +157,11 @@ async function listMoviesAtCinema(cinemaId) {
        GROUP BY s.movie_id
      ) upcoming ON upcoming.movie_id = m.id
      WHERE m.status = 'now_showing'
-     GROUP BY m.id, upcoming.starts_at
+     GROUP BY m.id, upcoming.starts_at, upcoming.formats
      ORDER BY upcoming.starts_at, m.title, m.id`,
     [cinemaId]
   );
-  return rows.map((row) => ({ ...mapMovieRow(row), firstShowtimeDate: row.first_showtime_date }));
+  return rows.map((row) => ({ ...mapMovieRow(row), firstShowtimeDate: row.first_showtime_date, screeningFormats: row.formats }));
 }
 
 async function getMovieById(id) {

@@ -183,6 +183,7 @@ async function getShowtimeById(id) {
     startTime: row.start_time,
     endTime: row.end_time,
     basePrice: Number(row.base_price),
+    screeningFormat: row.screening_format,
     movie: {
       id: row.movie_id,
       title: row.movie_title,

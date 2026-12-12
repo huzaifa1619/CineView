@@ -1,9 +1,10 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { ArrowLeft, ChevronRight, Clapperboard, ExternalLink, Heart, Home, MapPin, Navigation, Phone } from 'lucide-react';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { ChevronRight, Clapperboard, ExternalLink, Heart, Home, MapPin, Navigation, Phone } from 'lucide-react';
+import { Link, useParams } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import CinemaNowShowing from '../components/CinemaNowShowing';
+import CustomerBackLink from '../components/CustomerBackLink';
 import { fetchCinemaById } from '../services/showtimeService';
 import { hasCoordinates } from '../utils/cinemaDistance';
 import { getFacilityIcon } from '../utils/cinemaFacilities';
@@ -45,7 +46,7 @@ function LocationPanel({ cinema, address }) {
   </section>;
 }
 
-function CinemaContent({ id, from }) {
+function CinemaContent({ id }) {
   const { preferredId, disabled, error: preferenceError, retry, setPreferredId, discardUnavailableGuestPreference } = usePreferredCinema();
   const [cinema, setCinema] = useState(null);
   const [error, setError] = useState(null);
@@ -75,7 +76,6 @@ function CinemaContent({ id, from }) {
         <ChevronRight size={14} className="shrink-0 text-neutral-500" aria-hidden="true" />
         <span aria-current="page" className="break-words text-red-200">{cinema?.name ?? 'Cinema details'}</span>
       </nav>
-      <Link to={from} className={linkStyle}><ArrowLeft size={15} aria-hidden="true" />{from === '/' ? 'Back to home' : 'Back to previous page'}</Link>
     </div>
     {error ? <section role="alert" className="rounded-2xl border border-white/10 bg-[#151115] p-6">
       <h1 className="text-2xl font-bold text-white">{[400, 404].includes(error) ? 'Cinema not found' : 'Could not load cinema details'}</h1>
@@ -120,12 +120,11 @@ function CinemaContent({ id, from }) {
 
 export default function CinemaDetailsPage() {
   const { id } = useParams();
-  const { state } = useLocation();
-  const from = typeof state?.from === 'string' && /^\/(?![\/\\])/.test(state.from) ? state.from : '/';
   return <div className="flex min-h-screen flex-col bg-[#080808]">
     <Navbar />
     <main className="mx-auto w-full max-w-[100rem] flex-1 px-[3.5%] pt-23 pb-14">
-      <CinemaContent key={id} id={id} from={from} />
+      <CustomerBackLink fallback="/" className="mb-4" accept={(path) => !path.startsWith('/checkout') && path !== '/booking'} />
+      <CinemaContent key={id} id={id} />
     </main>
     <Footer />
   </div>;
